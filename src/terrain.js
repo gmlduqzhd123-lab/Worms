@@ -11,11 +11,13 @@ function resize(){
 }
 addEventListener('resize',resize);
 
-function buildWorld(mult,trainingHeight=null,themeChoice=document.getElementById('mapTheme').value){
+function buildWorld(mult,trainingHeight=null,themeChoice=document.getElementById('mapTheme').value,preset=null){
+  const smallBattle=preset==='shortBattle';
   activeMapTheme=MAP_THEMES.some(t=>t.id===themeChoice)?themeChoice:'coast';loadArtFile(getMapTheme().file);
-  WW=trainingHeight?4200:Math.max(2600,Math.round(VW*mult));WH=trainingHeight??Math.max(820,Math.round(VH*1.18));
+  WW=smallBattle?2280:trainingHeight?(preset==='firstPlay'?6200:4200):Math.max(2600,Math.round(VW*mult));
+  WH=trainingHeight??Math.max(820,Math.round(VH*1.18));
   terrain.width=WW;terrain.height=WH;baseWater=WH*.875;waterY=baseWater;
-  if(trainingHeight){
+  if(trainingHeight||smallBattle){
     const floor=Math.round(WH*.7),theme=getMapTheme();
     tctx.fillStyle=theme.bottom;tctx.fillRect(0,floor,WW,WH-floor);
     tctx.fillStyle=theme.rim;tctx.fillRect(0,floor,WW,5);

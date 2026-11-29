@@ -38,14 +38,14 @@ function wormStep(w,dt){
     if(can&&!knocked){if(keys.a||keys.ArrowLeft){w.vx-=MOVE*.11;facing=-1}if(keys.d||keys.ArrowRight){w.vx+=MOVE*.11;facing=1}}
     w.vx*=knocked||!wasGround?.985:.82;w.vx=clamp(w.vx,knocked||!wasGround?-12:-MOVE,knocked||!wasGround?12:MOVE);w.vy=Math.min(FALLMAX,w.vy+G);
     const impact=w.vy,oldX=w.x,landed=moveBody(w,w.vx,w.vy,wasGround&&!knocked);
-    if(landed){w.jumpState=0;if(!wasGround&&impact>1.4)playSFX('land');if(impact>6.25){const fd=(impact-6.25)*9.5;damage(w,fd);if(fd>8)toast(`${w.name} 낙하 피해 ${Math.round(fd)}`)}}
+    if(landed){w.jumpState=0;if(!wasGround&&impact>1.4)playSFX('land');if(impact>6.25){const hp=w.hp;damage(w,(impact-6.25)*9.5);if(hp-w.hp>8)toast(`${w.name} · 떨어져서 체력 −${hp-w.hp}`,1800)}}
     if(w.onGround&&wasGround&&!knocked&&Math.abs(w.x-oldX)>.2&&gameNow-(w.stepSoundAt??-Infinity)>190){w.stepSoundAt=gameNow;playSFX('step')}
   }
   for(const c of crates)if(!c.taken&&dist(w.x,w.y,c.x,c.y)<19)pickup(w,c);
   if(w.y>waterY-2){killWater(w);if(w===cw&&!turnLocked)nextTurn(700)}w.hurt=Math.max(0,w.hurt-dt*2)
 }
 function updateMines(dt){
-  for(const m of mines){if(!m.armed)continue;if(m.timer>0){m.timer-=dt;if(m.timer<=0){m.armed=false;explode(m.x,m.y,55,52,'mine')}}
+  for(const m of mines){if(!m.armed)continue;if(m.timer>0){m.timer-=dt;if(m.timer<=0){m.armed=false;explode(m.x,m.y,55,52,'mine');toast('감응타일이 터졌어요.',1700)}}
     else if(gameNow>=(m.armAt??0)&&teams.some(t=>t.worms.some(w=>w.alive&&dist(m.x,m.y,w.x,w.y)<38))){m.timer=.65;playSFX('mine')}}
 }
 function jump(){

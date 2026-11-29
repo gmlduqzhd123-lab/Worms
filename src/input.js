@@ -29,12 +29,16 @@ addEventListener('keydown',e=>{
   if(orientationBlocked)return;
   if(e.target.closest?.('#audioControls,#homeAudioControls,#angleControls'))return;
   if(nativeKeyboardTarget(e))return;
-  if(practice&&['a','d','w','s','enter'].includes(e.key.toLowerCase()))return;
+  if(practice&&(['w','s','enter'].includes(e.key.toLowerCase())||
+    (practice.firstStep!=='move'&&['a','d'].includes(e.key.toLowerCase()))))return;
   if(wormIntro&&e.key!=='Escape')return;
   if(document.querySelector('dialog[open]'))return;
   if(e.shiftKey&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();if(!e.repeat)nudgeAim(e.key==='ArrowUp'?1:-1);return}
   const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
-  if(!started)return;if(e.repeat)return;if(!paused&&(e.key==='w'||e.key==='W'))jump();if(e.key===' ')fireStart();if(e.key==='Escape'&&!e.repeat)setPaused(!paused);
+  if(!started||e.repeat)return;
+  if(!paused&&(e.key==='w'||e.key==='W'))jump();
+  if(e.key===' ')fireStart();
+  if(e.key==='Escape'){if(targetMode)cancelTargetSelection();else setPaused(!paused)}
   if(e.key==='Enter'&&canEndCurrentTurn()){e.preventDefault();requestPlayerEndTurn()}
   if(e.key==='c'||e.key==='C')followWorm();if(e.key==='m'||e.key==='M')toggleOverview();if(e.key==='+'||e.key==='=')setCameraZoom(cameraZoom*1.2);if(e.key==='-')setCameraZoom(cameraZoom/1.2);
   if(['1','2','3','4','5','6','7','8','9'].includes(e.key))selectWeapon(['bazooka','grenade','shotgun','banana','sacred','cluster','homing','mortar','airstrike'][+e.key-1])
@@ -77,25 +81,24 @@ document.getElementById('zoomOut').addEventListener('click',()=>setCameraZoom(ca
 document.getElementById('overviewBtn').addEventListener('click',toggleOverview);
 document.getElementById('followBtn').addEventListener('click',followWorm);
 document.getElementById('endTurnBtn').addEventListener('click',requestPlayerEndTurn);
+document.getElementById('targetCancel').addEventListener('click',cancelTargetSelection);
 
 document.querySelectorAll('.weapon').forEach(b=>b.addEventListener('click',()=>{playSFX('click');selectWeapon(b.dataset.w)}));
 document.getElementById('pauseBtn').addEventListener('click',()=>setPaused(!paused));
 document.getElementById('musicBtn').addEventListener('click',()=>setMusic(!musicEnabled));
 document.getElementById('sfxBtn').addEventListener('click',()=>setSfx(!sfxEnabled));
 document.getElementById('start').addEventListener('click',()=>{requestGameFullscreen();startGame()});
+document.getElementById('twoPlayerStart').addEventListener('click',()=>{requestGameFullscreen();startGame({selectedMode:'pvp'})});
 document.getElementById('practiceStart').addEventListener('click',()=>{requestGameFullscreen();startGame({training:true})});
 document.getElementById('practiceRetry').addEventListener('click',()=>retryPractice(false));
 document.getElementById('practiceCompare').addEventListener('click',()=>retryPractice(true));
 document.getElementById('practicePrevious').addEventListener('click',togglePreviousPractice);
 document.getElementById('practiceHome').addEventListener('click',returnToStart);
-document.getElementById('rematch').addEventListener('click',()=>{requestGameFullscreen();startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit})});
+document.getElementById('rematch').addEventListener('click',()=>{requestGameFullscreen();startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,beginnerBattle,selectedMode:mode})});
 document.getElementById('resultHome').addEventListener('click',returnToStart);
 document.getElementById('quitBtn').addEventListener('click',()=>{
   if(!started)return;
-  const message=practice?.lesson?'시작 화면으로 돌아갑니다. 완료한 발사 지점까지 다시 이어할 수 있습니다.':
-    pairedLessonBattle?'시작 화면으로 돌아갑니다. 마지막으로 저장된 준비 화면은 각도 탐구에서 다시 열 수 있습니다.':
-    '현재 대전을 끝내고 시작 화면으로 돌아갑니다. 진행 중인 대전은 저장되지 않으며 기존 설정과 완료한 대전 기록은 유지됩니다.';
-  document.getElementById('quitDetails').textContent=message;
+  document.getElementById('quitDetails').textContent=sessionSaveText(true);
   openGameDialog(document.getElementById('quitDialog'));
 });
 document.getElementById('quitCancel').addEventListener('click',()=>document.getElementById('quitDialog').close());

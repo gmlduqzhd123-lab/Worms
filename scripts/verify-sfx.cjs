@@ -60,7 +60,7 @@ async function offlineRender(page,source,names,options={}){return page.evaluate(
  const overlap=await offlineRender(page,source,['explosion','launch','shotgun','holy','airstrike','sudden','victory','splash','mortar','farewell','punch'],{volume:1,seconds:4});measurements.overlap=overlap;
  record('Simultaneous explosions and weapon effects remain finite and below full-scale clipping at 100%',overlap.finite&&overlap.peak>.01&&overlap.peak<.99,overlap);
  for(const options of [{volume:0},{enabled:false}]){const muted=await offlineRender(page,source,oneShots,options);record(options.volume===0?'All effects are silent at 0%':'All effects are silent while SFX is OFF',muted.peak===0,muted);}
- await page.selectOption('#mode','pvp');await page.click('#start');await page.waitForFunction(()=>audio&&audio.state==='running'&&musicBuffer&&musicSource,null,{polling:50});
+ await page.click('#twoPlayerStart');await page.waitForFunction(()=>audio&&audio.state==='running'&&musicBuffer&&musicSource,null,{polling:50});
  await page.evaluate(()=>{window.sfxProbe=audio.createAnalyser();sfxProbe.fftSize=2048;sfxGain.connect(sfxProbe);stopSFX();});await page.waitForTimeout(200);
  await page.evaluate(()=>playSFX('explosion'));measurements.runtimeExplosion=await signal(page,650);
  record('Real AudioContext explosion produces finite audible output',measurements.runtimeExplosion.finite&&measurements.runtimeExplosion.peak>.001,measurements.runtimeExplosion);

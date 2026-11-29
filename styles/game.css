@@ -408,3 +408,115 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 @media(max-height:340px){
   #trajectoryFigure{max-height:max(90px,calc(var(--app-height) - 180px));object-fit:contain}
 }
+
+.homePlay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.homePlay .btn{display:grid;gap:4px;align-content:center;min-width:0;width:100%;min-height:64px;
+  padding:10px 14px;text-align:left;line-height:1.25;border:1px solid #7393ab}
+.homePlay #firstPlay{grid-column:1/-1;border-color:#ffde85}
+.homePlay #firstPlay strong{font-size:19px}
+.homePlay small{font-size:12px;font-weight:600;word-break:keep-all}
+#homeSupport,#portraitHelp{border:1px solid #557789;border-radius:10px;padding:0 12px;background:#09223280}
+#homeSupport>summary,#portraitHelp>summary{padding:10px 0;cursor:pointer;color:#ffe08a;font-weight:800}
+#homeSupport[open],#portraitHelp[open]{padding-bottom:10px}
+#homeSupport .homeExtras{margin-block:8px}
+#panel .homeExtras .btn{min-height:38px}
+#rotateNotice{touch-action:pan-y;overflow:auto}
+#portraitHelp{text-align:left}
+#portraitHelp ol{padding-left:24px;margin:4px 0;font-size:14px;line-height:1.6}
+
+#fieldViews{position:absolute;right:12px;top:209px;display:flex;gap:5px;pointer-events:auto;z-index:3}
+#fieldViews .toolBtn{padding-inline:9px;font-size:12px;white-space:nowrap}
+#fieldViews [aria-pressed="true"],#simpleAngles [aria-pressed="true"]{background:#ffe49b;color:#153044}
+#sessionSaveNote{position:absolute;right:0;top:calc(100% + 3px);width:max-content;max-width:240px;
+  padding:3px 7px;border-radius:6px;background:#0b2438f5;color:#ffebbb;font-size:11px;line-height:1.2;pointer-events:none}
+#audioControls{top:128px}
+#cameraControls{top:168px}
+html[data-mobile="false"] #helpAccess{top:74px}
+#top[data-team="0"] .team.left{border-color:#ffbdab}
+#top[data-team="1"] .team.right{border-color:#91efce}
+#turnLabel{font-size:15px}
+#firstBattleReady{position:absolute;bottom:calc(12px + var(--safe-bottom));left:50%;transform:translateX(-50%);
+  width:min(440px,calc(100% - 24px - var(--safe-left) - var(--safe-right)));padding:12px 16px;text-align:center;
+  border:1px solid #90adbc;border-radius:14px;background:#0b2438f5;z-index:4;pointer-events:auto}
+#firstBattleReady h2{margin:0 0 5px;color:#ffe49b;font-size:18px}
+#firstBattleReady p,#matchGoal{margin:4px 0;font-size:13px;line-height:1.45}
+#firstBattleGo{min-height:44px;margin-top:7px}
+#firstBattleResult{color:#ffe49b;font-size:14px;line-height:1.5}
+#battleHint,#targetTip{max-width:calc(100% - 24px);color:#ffe49b;text-align:center}
+#battleHint{position:absolute;top:165px;left:50%;transform:translateX(-50%);z-index:3;margin:0;
+  padding:6px 10px;border:1px solid #7392a3;border-radius:7px;background:#0b2438f5;font-size:12px}
+#targetTip{z-index:4;align-items:center;justify-content:center;gap:8px;pointer-events:auto;line-height:1.35}
+#targetCancel{flex:none;min-height:36px;padding-inline:7px;white-space:nowrap}
+
+#weaponDock{align-items:center}
+#weaponDock .weapon:not(.quickWeapon):not(.active){display:none}
+#weaponQuickInfo{display:grid;gap:3px;padding-inline:8px;max-width:205px;font-size:11px;
+  line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+#weaponPickerBtn{display:block;flex:none;min-height:42px;margin-right:3px;padding-inline:8px}
+#ui.firstPlay #weaponDock :is(.weapon:not(.active),#weaponPickerBtn){display:none}
+#ui.firstBattleWaiting :is(#weaponDock,#utilityControls,#mobile,#angleControls,#hint,#minimapWrap){visibility:hidden}
+#ui:not(.usingRope) #utilityControls [data-act^="rope"],
+#ui:not(.usingFlight) #utilityControls :is([data-act="rise"],[data-act="descend"]){display:none}
+#utilityControls #endTurnBtn{min-height:42px;padding-inline:10px;font-size:12px}
+#simpleAngles{display:flex;gap:4px}
+#simpleAngles .toolBtn{font-size:12px;min-height:38px;height:auto;padding-inline:8px}
+#skipFirstGuide{min-height:36px;margin-top:6px;padding-inline:8px;pointer-events:auto;font-size:12px}
+#ui.firstPlay :is(#aimMinus,#aimPreset,#aimPlus,[data-act="aimup"],[data-act="aimdown"],#hint){display:none}
+#ui.firstPlay #practicePanel:not(:has(#practiceActions:not([hidden]))) #practiceStep{color:#f6fbff;font-size:14px}
+#ui.firstPlay #practiceActions #practiceLarge{background:#ffe49b;color:#153044}
+#ui.firstPlay #practiceActions #practiceSoloBattle{background:#244e57;color:#f6fbff}
+#ui.firstMove #mobile{justify-content:flex-start}
+#ui.firstMove #mobile .movementPad{display:flex}
+#ui.firstMove :is(#angleControls,#mobile .firePad,[data-act="jump"]){display:none}
+
+@media(min-width:901px){
+  html[data-mobile="false"] #ui:not(.practicing) #mobile{left:360px}
+  html[data-mobile="false"] #ui.playerTurn #utilityControls{
+    display:flex;left:12px;right:auto;bottom:180px;align-items:center}
+}
+html[data-mobile="true"][data-portrait="false"] #panel{padding:12px 14px}
+html[data-mobile="true"][data-portrait="false"] #panel h1{padding-right:0;min-height:0}
+html[data-mobile="true"][data-portrait="false"] #center #wind{
+  display:block;grid-column:1;margin:0;font-size:10px;line-height:1.2}
+html[data-mobile="true"][data-portrait="false"] #center #subhud{grid-column:1;margin:0;line-height:1.2}
+html[data-mobile="true"][data-portrait="false"] #timer{grid-column:2;grid-row:1/4}
+html[data-mobile="true"][data-portrait="false"] #turnLabel{font-size:12px;line-height:1.2}
+html[data-mobile="true"][data-portrait="false"] :is(#sessionControls,#battleOptions){top:calc(58px + var(--safe-top))}
+html[data-mobile="true"][data-portrait="false"] #fieldViews{left:max(8px,var(--safe-left));right:auto;top:calc(58px + var(--safe-top))}
+html[data-mobile="true"][data-portrait="false"] #fieldViews .toolBtn{font-size:11px;padding-inline:6px;min-height:38px}
+html[data-mobile="true"][data-portrait="false"] #sessionSaveNote{font-size:10px}
+html[data-mobile="true"][data-portrait="false"] #battleHint{top:calc(104px + var(--safe-top));left:max(8px,var(--safe-left));
+  transform:none;width:max-content;max-width:min(230px,42%);text-align:left;font-size:11px}
+html[data-mobile="true"][data-portrait="false"] #targetTip{top:calc(108px + var(--safe-top));width:max-content;padding:4px 8px}
+html[data-mobile="true"][data-portrait="false"] #mobile .ctrl{width:44px;height:44px}
+html[data-mobile="true"][data-portrait="false"] #mobile [data-act="fire"]{width:72px;min-height:48px;font-size:12px}
+html[data-mobile="true"][data-portrait="false"] #utilityControls{
+  left:max(8px,var(--safe-left));right:auto;bottom:calc(126px + var(--safe-bottom));gap:6px}
+html[data-mobile="true"][data-portrait="false"] #weaponQuickInfo{display:grid;max-width:152px;flex:1 1 136px;font-size:10px}
+html[data-mobile="true"][data-portrait="false"] #ui.practicing #practicePanel{top:calc(111px + var(--safe-top))}
+html[data-mobile="true"][data-portrait="false"] #ui.comparing #practicePanel{
+  top:auto;bottom:calc(8px + var(--safe-bottom))}
+html[data-mobile="true"][data-portrait="false"] #ui.firstMove #practicePanel{top:calc(101px + var(--safe-top))}
+html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{display:none}
+@media(max-height:370px){
+  .homePlay .btn{min-height:49px;padding:6px 8px;gap:2px}
+  .homePlay #firstPlay strong{font-size:17px}
+  .homePlay small{font-size:11px}
+  #panel .homeExtras .btn{min-height:34px}
+  html[data-mobile="true"][data-portrait="false"] #ui.firstPlay #practicePanel{padding:6px 10px}
+  html[data-mobile="true"][data-portrait="false"] #ui.firstPlay #practiceStep{font-size:12px}
+}
+@media(max-width:510px){
+  html[data-mobile="true"][data-portrait="false"] #fieldViews{
+    top:calc(94px + var(--safe-top));gap:3px}
+  html[data-mobile="true"][data-portrait="false"] #battleHint{top:calc(140px + var(--safe-top))}
+  html[data-mobile="true"][data-portrait="false"] #weaponDock{gap:3px;width:min(100%,470px)}
+  html[data-mobile="true"][data-portrait="false"] #weaponDock .weapon{min-width:44px;flex:0 0 44px}
+  html[data-mobile="true"][data-portrait="false"] #weaponQuickInfo{padding-inline:3px;font-size:9px}
+  html[data-mobile="true"][data-portrait="false"] #ui.firstPlay:not(.practicing) #angleControls{bottom:calc(68px + var(--safe-bottom))}
+  html[data-mobile="true"][data-portrait="false"] #ui.practicing:not(.firstMove):not(.comparing) #practicePanel:has(~#mobile [data-act="fire"]:enabled){
+    top:calc(138px + var(--safe-top))}
+}
+@media(pointer:coarse){
+  #practiceActions .btn,#practiceResultFooter .btn,#targetCancel{min-height:42px}
+}

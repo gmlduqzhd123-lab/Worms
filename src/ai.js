@@ -2,7 +2,7 @@
 
 let cpuWalk=null,cpuStatus='';
 const cpuLevels={easy:{move:65,angles:12,powers:.18,error:11},normal:{move:110,angles:10,powers:.14,error:6},hard:{move:180,angles:6,powers:.10,error:1}};
-function scheduleAI(){cpuWalk=null;cpuStatus='상황 판단 중';aiBusy=true;updateHUD();aiTimer=scheduleCombat(cpuAct,650)}
+function scheduleAI(){cpuWalk=null;cpuStatus='발사할 자리를 찾는 중';aiBusy=true;updateHUD();aiTimer=scheduleCombat(cpuAct,650)}
 function nearestEnemy(w){return living(1-w.team).slice().sort((a,b)=>dist(w.x,w.y,a.x,a.y)-dist(w.x,w.y,b.x,b.y))[0]}
 // Probe one walking segment without mutating the terrain or live worm.
 function cpuSafeStep(w,dir){
@@ -30,7 +30,7 @@ function chooseCpuMove(w,target){
 }
 function cpuMoveDirection(w){
  if(!cpuWalk||cpuWalk.w!==w||turnEnding||gameOver||turnLocked||!isCPU()){cpuWalk=null;return 0}
- if(gameNow>=cpuWalk.until||Math.abs(cpuWalk.x-w.x)<5||turnLeft<7||!cpuSafeStep(w,Math.sign(cpuWalk.x-w.x))){cpuWalk=null;w.vx=0;cpuStatus='사격 계산 중';aiTimer=scheduleCombat(cpuShoot,200);return 0}
+ if(gameNow>=cpuWalk.until||Math.abs(cpuWalk.x-w.x)<5||turnLeft<7||!cpuSafeStep(w,Math.sign(cpuWalk.x-w.x))){cpuWalk=null;w.vx=0;cpuStatus='조준하는 중';aiTimer=scheduleCombat(cpuShoot,200);return 0}
  return Math.sign(cpuWalk.x-w.x);
 }
 function cpuAct(){
@@ -48,7 +48,8 @@ function cpuBlastValue(w,type,end){
 function planCpuShot(w){
  const cfg=cpuLevels[difficulty],targets=living(1-w.team).slice().sort((a,b)=>dist(w.x,w.y,a.x,a.y)-dist(w.x,w.y,b.x,b.y)).slice(0,2);
  let best={score:-Infinity,type:'bazooka',angle:-45,power:.65,face:1,target:targets[0]},simulations=0;
- const types=(difficulty==='hard'?['bazooka','grenade','homing']:['bazooka','grenade']).filter(type=>!limited.includes(type)||teams[w.team].ammo[type]>0);
+ const types=(beginnerBattle?['bazooka']:difficulty==='hard'?['bazooka','grenade','homing']:['bazooka','grenade'])
+   .filter(type=>!limited.includes(type)||teams[w.team].ammo[type]>0);
  for(const target of targets){const face=target.x>=w.x?1:-1;for(const type of types)for(let angle=-82;angle<=6;angle+=cfg.angles)for(let power=.28;power<=1.001;power+=cfg.powers){
  const end=simulateShot(w,type,power,angle,face,type==='homing'?{x:target.x,y:target.y}:null);simulations++;
  const score=cpuBlastValue(w,type,end)-dist(end.x,end.y,target.x,target.y)*.025;
@@ -58,8 +59,8 @@ function planCpuShot(w){
 function cpuShoot(){
  if(!isCPU()||gameOver||paused||turnLocked||turnEnding)return;
  const w=current(),target=w&&nearestEnemy(w);if(!w||!w.alive||!target){nextTurn(0);return}
- cpuWalk=null;w.vx=0;cpuStatus='사격 계산 중';facing=target.x>=w.x?1:-1;
- if(dist(w.x,w.y,target.x,target.y)<43){selected='bat';aiBusy=false;meleeBat();return}
+ cpuWalk=null;w.vx=0;cpuStatus='조준하는 중';facing=target.x>=w.x?1:-1;
+ if(!beginnerBattle&&dist(w.x,w.y,target.x,target.y)<43){selected='bat';aiBusy=false;meleeBat();return}
  const plan=planCpuShot(w),cfg=cpuLevels[difficulty];
  // Preserve the computed solution on hard; lower levels have a bounded aiming error.
  const angle=clamp(plan.angle+rand(-cfg.error,cfg.error),-86,10),power=clamp(plan.power+rand(-cfg.error,cfg.error)/250,.18,1);
@@ -67,7 +68,7 @@ function cpuShoot(){
  aiTimer=scheduleCombat(()=>{
  if(gameOver||turnEnding||!isCPU()||current()!==w||turnNo!==turn||!w.alive||attackCommitted)return;
  aiBusy=false;cpuStatus='';
- if(plan.score<0){toast('CPU가 안전한 사격을 찾지 못해 턴을 넘깁니다');nextTurn(0);return}
+ if(plan.score<0&&!beginnerBattle){toast('컴퓨터가 이번 차례를 넘겼어요.');nextTurn(0);return}
  if(!hasAmmo(plan.type)){nextTurn(0);return}spend(plan.type);
  spawnBallistic(plan.type,w,power,angle,plan.face,plan.type==='homing'?{x:plan.target.x,y:plan.target.y}:null);updateHUD();
  },difficulty==='hard'?350:difficulty==='normal'?650:850);

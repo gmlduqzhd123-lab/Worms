@@ -47,8 +47,10 @@ function drawHealthLabel(w,x,y){
  const a=w.hpAnim,animating=!!(a&&gameNow<a.at+a.duration),hp=Math.ceil(displayedHP(w));
  if(!w.alive&&!animating&&!deathAnimating(w))return;
  const compact=VH<=320&&(initialBattleView||wormIntro?.overview);
- ctx.save();ctx.translate(x,y);ctx.scale(1/cameraZoom,1/cameraZoom);x=0;y=(compact?18:0)-Math.max(0,(cameraZoom-1)*34);ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#102337';ctx.font=compact?'800 8px system-ui':'800 10px system-ui';ctx.strokeText(w.name,x,y-64);ctx.fillStyle=teams[w.team].color;ctx.fillText(w.name,x,y-64);
- ctx.font=compact?'900 10px system-ui':'900 12px system-ui';ctx.strokeText('HP '+hp,x,y-48);ctx.fillStyle=animating?'#ffdd8b':'#fff8df';ctx.fillText('HP '+hp,x,y-48);
+ const actor=practice||mode!=='cpu'?'':w.team===0?'내 봇':'컴퓨터 봇';
+ const name=actor&&(beginnerBattle||(!wormIntro&&w===current()))?actor:w.name;
+ ctx.save();ctx.translate(x,y);ctx.scale(1/cameraZoom,1/cameraZoom);x=0;y=(compact?18:0)-Math.max(0,(cameraZoom-1)*34);ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#102337';ctx.font=compact?'800 9px system-ui':'800 12px system-ui';ctx.strokeText(name,x,y-64);ctx.fillStyle=teams[w.team].color;ctx.fillText(name,x,y-64);
+ ctx.font=compact?'900 10px system-ui':'900 12px system-ui';ctx.strokeText('체력 '+hp,x,y-48);ctx.fillStyle=animating?'#ffdd8b':'#fff8df';ctx.fillText('체력 '+hp,x,y-48);
  ctx.fillStyle='#102337';ctx.fillRect(x-18,y-43,36,5);if(animating){ctx.fillStyle='#ffd387';ctx.fillRect(x-17,y-42,34*a.from/100,3)}ctx.fillStyle=animating?'#ff7373':teams[w.team].color;ctx.fillRect(x-17,y-42,34*hp/100,3);ctx.restore();
 }
 // Aim elevation is measured from the horizontal in the worm's facing direction.
@@ -63,6 +65,7 @@ function aimGuideState(){
  return{x,y,radius:Math.min(VW,VH)<500?68:96,angle:-aim,facing};
 }
 function drawAimGuide(){
+ if(['move','angle'].includes(practice?.firstStep))return;
  const guide=aimGuideState();if(!guide)return;
  const {x,y,radius,angle,facing:dir}=guide;
  const point=(deg,r)=>({x:Math.cos(deg*Math.PI/180)*dir*r,y:-Math.sin(deg*Math.PI/180)*r});

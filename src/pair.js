@@ -149,6 +149,9 @@ function openPairSetup(){
 }
 function openPairSkipWarning(){
   pairSkipDialog.returnValue='';
+  document.getElementById('pairSkipDetails').textContent=pairedLessonBattle
+    ?'한 사람씩 한 발 쏴 보면 각도와 떨어진 곳을 비교할 수 있어요. 지금 넘기면 이 차례의 발사 기록은 남지 않아요.'
+    :'아직 쏘지 않았어요. 계속 조준하거나 이 차례를 넘길 수 있어요.';
   openGameDialog(pairSkipDialog);
 }
 pairSkipDialog.addEventListener('close',()=>{

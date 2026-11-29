@@ -33,6 +33,7 @@ function trajectoryLabelPosition(x,y,width){
   return null;
 }
 function drawTrajectory(){
+  if(['move','angle'].includes(practice?.firstStep))return;
   if(readingLessonAngle()&&!practice.angleRevealed&&!previewFit)return;
   if(practice?.showPrevious){
     drawPracticeTrack(practice.previous,true);
@@ -60,7 +61,7 @@ function drawTrajectory(){
   }
   ctx.restore();
   ctx.font='700 10px system-ui';
-  const label={water:'수면 도달',bounds:'맵 밖',range:'최대 거리',anchor:'연결 예상',worm:'피격 예상',fuse:'폭발 예상',terrain:'착탄 예상',limit:'예상 끝'}[trace.end.event]||'도착 예상';
+  const label={water:'물에 닿을 곳',bounds:'전장 밖',range:'가장 먼 곳',anchor:'줄이 걸릴 곳',worm:'맞을 곳',fuse:'터질 곳',terrain:'떨어질 곳',limit:'예상 경로 끝'}[trace.end.event]||'도착할 곳';
   const text=(outside?'화면 밖 · ':'')+label,width=Math.min(VW-24,ctx.measureText(text).width+18);
   const position=trajectoryLabelPosition(x,y,width);
   if(position){

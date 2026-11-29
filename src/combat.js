@@ -14,7 +14,7 @@ function updateDeaths(){
     visualBlast(w.x,w.y-12,48,'death');playSFX('farewell');
   }
 }
-function killWater(w){if(!w.alive)return;damage(w,w.hp);w.alive=false;rememberImpact(w.x,waterY);playSFX('splash');burst(w.x,waterY,'#a1edff',30);toast(`${w.name} 물에 빠짐!`);updateHUD()}
+function killWater(w){if(!w.alive)return;damage(w,w.hp);rememberImpact(w.x,waterY);playSFX('splash');burst(w.x,waterY,'#a1edff',30);toast(`${w.name} · 물에 빠져 탈락했어요.`,2200);updateHUD()}
 function carve(x,y,r){
   tctx.save();tctx.globalCompositeOperation='destination-out';const g=tctx.createRadialGradient(x,y,r*.1,x,y,r);g.addColorStop(0,'#000');g.addColorStop(.78,'#000');g.addColorStop(1,'rgba(0,0,0,0)');
   tctx.fillStyle=g;tctx.beginPath();tctx.arc(x,y,r,0,Math.PI*2);tctx.fill();tctx.restore();refreshTerrainCollision(x-r-2,y-r-2,r*2+4,r*2+4)
@@ -35,6 +35,14 @@ function spawnCrate(){
   for(let q=0;q<40;q++){const x=rand(90,WW-90),y=groundY(x)-11;if(y<waterY-18){const types=[...limited,'health','health','health'];crates.push({x,y,type:types[Math.floor(rand(0,types.length))],taken:false});return}}
 }
 function pickup(w,c){
-  c.taken=true;if(c.type==='health'){w.hp=Math.min(100,w.hp+30);w.hpAnim=null;toast(`${w.name} 체력 +30`)}else{teams[w.team].ammo[c.type]++;toast(`${weaponNames[c.type]} 획득!`)}
+  c.taken=true;
+  if(c.type==='health'){
+    const before=w.hp;
+    w.hp=Math.min(100,w.hp+30);w.hpAnim=null;
+    toast(w.hp>before?`${w.name} · 회복 상자로 체력 +${w.hp-before}`:`${w.name} · 체력이 가득 차 있어요.`,1800);
+  }else{
+    teams[w.team].ammo[c.type]++;
+    toast(`상자에서 ${weaponNames[c.type]} 하나를 얻었어요.`,1800);
+  }
   playSFX('pickup');updateHUD()
 }

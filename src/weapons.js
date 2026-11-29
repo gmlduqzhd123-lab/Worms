@@ -1,26 +1,35 @@
 'use strict';
 
-function canSelectWeapon(){return !practice&&canAimCurrent()&&!charging&&shotgunRemain===0}
-function selectWeapon(id){if(!canSelectWeapon()||!canUseWeapon(id))return;selected=id;targetMode=null;targetPoint=null;ui.targetTip.style.display='none';updateHUD()}
+function canSelectWeapon(){return !practice&&!beginnerBattle&&canAimCurrent()&&!charging&&shotgunRemain===0}
+function selectWeapon(id){if(!canSelectWeapon()||!canUseWeapon(id))return;selected=id;finishTarget();updateHUD()}
 function hasAmmo(id){return !limited.includes(id)||teams[activeTeam].ammo[id]>0}
 function canUseWeapon(id){return hasAmmo(id)||(id==='jetpack'&&jetpack)}
 function spend(id){if(limited.includes(id))teams[activeTeam].ammo[id]--}
 function shotPower(){return practice?.lockedPower??(charging?clamp((gameNow-chargeAt)/1600,.12,1):.12)}
-function canFireCurrent(){return canAimCurrent()&&canUseWeapon(selected)}
+function canFireCurrent(){return !targetMode&&canAimCurrent()&&(!practice?.firstStep||practice.firstStep==='fire')&&canUseWeapon(selected)}
 
-function beginTargeting(type,text){
-  if(!hasAmmo(type)){toast('탄약이 없습니다');return}targetMode=type;if(type==='homing'){const enemy=nearestEnemy(current());targetPoint=enemy?{x:enemy.x,y:enemy.y}:null}else if(type==='girder'){const w=current();targetPoint={x:w.x+facing*100,y:w.y-45}}ui.targetTip.style.display='block';ui.targetTip.textContent=text||'목표 지점을 클릭하세요.'
+function beginTargeting(type){
+  if(!hasAmmo(type)){toast('남은 수량이 없어요.');return}
+  targetMode=type;
+  if(type==='homing'){const enemy=nearestEnemy(current());targetPoint=enemy?{x:enemy.x,y:enemy.y}:null}
+  if(type==='girder'){const w=current();targetPoint={x:w.x+facing*100,y:w.y-45}}
+  const object={teleport:'이동할 땅을',airstrike:'포탄을 떨어뜨릴 곳을',homing:'포탄이 따라갈 곳을',girder:'발판을 놓을 곳을'}[type];
+  const action=isMobileDevice()?'눌러요.':'클릭해요.';
+  document.getElementById('targetPrompt').textContent='전장에서 '+object+' '+action+
+    (type==='girder'?' 초록색 자리에 놓을 수 있어요.':'');
+  ui.targetTip.style.display='flex';
+  updateHUD();
+}
+function cancelTargetSelection(){
+  if(!targetMode)return;
+  finishTarget();updateHUD();canvas.focus({preventScroll:true});
 }
 function fireStart(){
   if(!canFireCurrent())return;
   const w=current();
-  if(practice&&Math.round(-aim)!==30&&!practice.aimed){toast('먼저 30°로 맞춰 보세요');return}
   if(selected==='rope'){toggleRope();return}
   if(selected==='jetpack'){toggleJetpack();return}
-  if(selected==='teleport'){beginTargeting('teleport','이동할 지형을 클릭하세요.');return}
-  if(selected==='airstrike'){beginTargeting('airstrike','공습 목표 지점을 클릭하세요.');return}
-  if(selected==='homing'){beginTargeting('homing','유도 미사일의 목표 지점을 클릭하세요.');return}
-  if(selected==='girder'){beginTargeting('girder','연결발판: 초록색은 설치 가능, 빨간색은 설치 불가입니다. 위치를 클릭하세요.');return}
+  if(targetWeapons.includes(selected)){beginTargeting(selected);return}
   if(selected==='mine'){placeMine();return}
   if(selected==='dynamite'){placeDynamite();return}
   if(selected==='bat'){meleeBat();return}
@@ -120,11 +129,12 @@ function getShotPreview(){
   const value={...trace,type,power,angle:aim,face:facing};shotPreviewCache={key,value};return value;
 }
 function shootShotgun(w,pwr){
+  turnUsedWeapon=true;
   const report=recordPairShot('shotgun',aim,pwr,w,facing);
   const trace=traceShotgun(w,pwr,aim,facing),{x,y}=trace.end,hit=trace.hit;
   if(report)report.landing={...trace.end};
   rememberImpact(x,y);carve(x,y,15);burst(x,y,'#ffe3a0',9);if(hit)damage(hit,25,(hit.x-w.x>0?1:-1)*1.8,-1.4);shotgunRemain--;playSFX('shotgun');
-  if(shotgunRemain>0)toast('확산포 1발 남음',800);else{startRetreat(2.6)}
+  if(shotgunRemain>0){toast('확산포 한 발 남았어요.',1400);updateHUD()}else startRetreat(2.6);
 }
 function placeMine(){
   if(!hasAmmo('mine')){toast('감응타일이 없습니다');return}const w=current();spend('mine');mines.push({x:w.x+facing*15,y:w.y+4,armed:true,armAt:gameNow+1800,timer:0,owner:activeTeam});playSFX('place');beginDeploymentRetreat(2.5);updateHUD()
@@ -192,7 +202,7 @@ function useTarget(x,y){
     spend('girder');girders.push(placement.girder);playSFX('girder');finishTarget();startRetreat(1.5)
   }updateHUD()
 }
-function finishTarget(){targetMode=null;ui.targetTip.style.display='none'}
+function finishTarget(){targetMode=null;targetPoint=null;ui.targetTip.style.display='none'}
 
 function splitBomb(p,count=5){
   const balance=weaponBalance[p.type];explode(p.x,p.y,balance.radius,balance.damage,p.type);

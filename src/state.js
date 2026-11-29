@@ -17,6 +17,7 @@ let graphicsInitialized=false;
 let started=false,paused=false,gameOver=false,mode='cpu',difficulty='normal';
 let pauseIntent=false,orientationBlocked=false,wormIntro=null,initialBattleView=false;
 let practice=null,firstChargeStarted=false;
+let beginnerBattle=false,firstBattleNeedsReady=false,turnUsedWeapon=false;
 let pairedLessonBattle=false,pairNeedsReady=false,pairLastShots=[null,null];
 let pairTurnShots=[],pairHistoryStart=1,pairMapField=null;
 let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=false;
@@ -42,7 +43,14 @@ function cancelCombat(id){combatTasks=combatTasks.filter(t=>t.id!==id)}
 function runCombatTasks(){const due=combatTasks.filter(t=>t.at<=gameNow);combatTasks=combatTasks.filter(t=>t.at>gameNow);for(const t of due){if(!gameOver)t.fn()}}
 function deploymentRetreatActive(){return attackCommitted&&gameNow<deploymentRetreatUntil}
 function combatUnsettled(){return deploymentRetreatActive()||projectiles.length>0||walkers.length>0||pendingEmissions>0||mines.some(m=>m.armed&&m.timer>0)||teams.some(t=>t.worms.some(w=>w.alive&&!w.onGround&&Math.abs(w.vy)>.75))}
-function commitAttack(sec=2.5,fired=true){if(fired&&pairedLessonBattle)pairTurnFired=true;if(previewFit){previewFit=false;cameraZoom=1;camera.manualUntil=0}deploymentRetreatUntil=0;attackCommitted=true;settledSince=null;turnLocked=true;retreatDuration=sec;charging=false;ui.powerBox.classList.remove('show');rope=null;jetpack=false;finishTarget()}
+function commitAttack(sec=2.5,fired=true){
+  if(fired){turnUsedWeapon=true;if(pairedLessonBattle)pairTurnFired=true}
+  if(previewFit||overview||camera.manualUntil===Infinity){
+    previewFit=false;overview=false;cameraZoom=1;camera.manualUntil=0;
+  }
+  deploymentRetreatUntil=0;attackCommitted=true;settledSince=null;turnLocked=true;retreatDuration=sec;
+  charging=false;ui.powerBox.classList.remove('show');rope=null;jetpack=false;finishTarget();
+}
 function beginDeploymentRetreat(sec){commitAttack(0);deploymentRetreatUntil=gameNow+sec*1000}
 function resolveCombat(){if(turnEnding||gameOver)return;if(attackCommitted){if(combatUnsettled()||presentationPending()){settledSince=null;return}if(settledSince===null)settledSince=gameNow;if(gameNow-settledSince>=250){turnLocked=false;attackCommitted=false;retreatUntil=gameNow+retreatDuration*1000}}else if(!current()?.alive&&!turnLocked){nextTurn(0)}}
 function clearInput(){heldControls.clear();cameraPointers.clear();dragCamera=null;for(const k of Object.keys(keys))keys[k]=false;charging=false;ui.powerBox.classList.remove('show')}
@@ -75,6 +83,6 @@ function dist(a,b,c,d){return Math.hypot(c-a,d-b)}
 function screenX(x){return x-camera.x}
 function screenY(y){return y-camera.y}
 function setAimElevation(degrees){if(practice?.lesson||!canShowAimGuide()||!Number.isFinite(degrees))return false;aim=-clamp(Math.round(degrees),-13,90);updateHUD();return true}
-function nudgeAim(degrees){return setAimElevation(Math.round(-aim)+degrees)}
+function nudgeAim(degrees){if(practice?.firstPlay||beginnerBattle)return false;return setAimElevation(Math.round(-aim)+degrees)}
 function viewportPoint(sx,sy){const r=canvas.getBoundingClientRect();return{x:sx-r.left,y:sy-r.top}}
 function worldFromScreen(sx,sy){const p=viewportPoint(sx,sy);return{x:p.x/cameraZoom+camera.x,y:p.y/cameraZoom+camera.y}}

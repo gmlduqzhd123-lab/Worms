@@ -18,7 +18,7 @@ function watch(page,base){
   page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(base))remoteRequests.push(r.url())});
 }
 async function battle(page,name,touch){
-  await page.selectOption('#mode','pvp');await page.click('#start');
+  await page.click('#twoPlayerStart');
   await page.waitForFunction(()=>!document.getElementById('wormIntro').hidden);
   await page.click('#skipIntro');await page.selectOption('#aimPreset','60');await page.click('#aimPlus');
   assert.equal(await page.locator('#aimCurrent').textContent(),'61°');pass(name+': start, intro and precise aiming');
@@ -78,7 +78,7 @@ async function battle(page,name,touch){
     assert.equal(cached.filter(url=>url.includes('/assets/images/')).length,30);
     for(const file of versionedAssets)assert.ok(cached.includes(base+file+'?v='+version),'Missing cached asset: '+file);
     await context.setOffline(true);await page.reload();await page.waitForFunction(()=>artReady);
-    await page.selectOption('#mapTheme','snow');await page.waitForFunction(()=>!document.getElementById('themePreviewImage').hidden);assert.equal(await page.evaluate(()=>artFailures.length),0);
+    await page.click('#homeSupport > summary');await page.selectOption('#mapTheme','snow');await page.waitForFunction(()=>!document.getElementById('themePreviewImage').hidden);assert.equal(await page.evaluate(()=>artFailures.length),0);
     await battle(page,profile.name+' cached offline',profile.hasTouch);pass(profile.name+': first-visit cache retains all 30 images and unseen theme');
     await context.close();
   }

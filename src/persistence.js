@@ -46,20 +46,22 @@ function recordMatchResult(){
 function formatDuration(seconds){return Math.floor(seconds/60)+'분 '+seconds%60+'초'}
 function renderHistory(){
   const list=document.getElementById('historyList');list.replaceChildren();
+  document.getElementById('exportHistory').disabled=!matchHistory.length;
+  document.getElementById('clearHistory').disabled=!matchHistory.length&&!blockedStorageKeys.has(STORAGE_KEYS.results);
   if(!matchHistory.length){const p=document.createElement('p');p.textContent='아직 완료한 대전이 없습니다. 끝까지 플레이하면 결과가 여기에 남습니다.';list.append(p);return}
   for(const r of matchHistory){const item=document.createElement('article');item.className='historyItem';const title=document.createElement('strong');title.textContent=r.winner===null?'무승부':r.teams[r.winner].name+' 승리';const detail=document.createElement('p');detail.textContent=r.teams.map(t=>t.name+' '+t.hp+'HP').join(' vs ')+' · '+r.turns+'턴 · '+formatDuration(r.seconds);const date=document.createElement('small');date.textContent=new Date(r.savedAt).toLocaleString('ko-KR')+' · '+(r.mode==='cpu'?'CPU 대전':'로컬 대전');item.append(title,detail,date);list.append(item)}
 }
-function openGameDialog(dialog){modalReturnFocus=document.activeElement;modalPauseOwned=started&&!paused&&!gameOver&&!pairNeedsReady;if(modalPauseOwned)setPaused(true);dialog.showModal()}
+function openGameDialog(dialog){modalReturnFocus=document.activeElement;modalPauseOwned=started&&!paused&&!gameOver&&!pairNeedsReady&&!firstBattleNeedsReady;if(modalPauseOwned)setPaused(true);dialog.showModal()}
 function closeGameDialog(){if(modalPauseOwned&&!gameOver)setPaused(false);modalPauseOwned=false;modalReturnFocus?.focus()}
 const GUIDE_STEPS=[
-  {title:'작은 전장, 큰 한 수',body:'두 팀이 번갈아 움직입니다. 상대 팀을 모두 쓰러뜨리거나 물에 빠뜨리면 승리합니다. 코랄 탐사대와 민트 탐사대의 전장을 시작해 보세요.',hint:'기본 모드는 플레이어 vs PC입니다. 처음에는 CPU 난이도 쉬움과 작은 맵으로 조작을 익혀 보세요. 함께 플레이하려면 2인 로컬 대전을 선택하세요.',icon:'target'},
-  {title:'움직이고, 두 번 뛰기',body:'A/D 또는 좌우 버튼으로 이동합니다. W 또는 점프 버튼으로 뛰고, 0.33초 안에 다시 누르면 뒤로 백플립합니다.',hint:'높은 곳에서 떨어지면 피해를 받습니다. 물에 닿으면 탈락합니다.',icon:'jump'},
-  {title:'수평선부터 각도 읽기',body:'수평선은 0°입니다. 30°·45°·60°·90°를 선택하거나 ±1°로 조준합니다. Shift+↑/↓도 1°씩 바꿉니다. Space나 발사 버튼을 누른 채 힘을 모으고 놓으면 발사합니다.',hint:'점선은 현재 힘으로 계산한 예상 경로입니다. 힘을 모으면 경로가 바뀌고, 탄도 전체로 도착점까지 볼 수 있습니다. 미충전은 최소 힘 12%입니다. 유도탄은 목표 선택 후 경로가 표시됩니다.',icon:'target'},
-  {title:'전장을 멀리 보기',body:'화면을 드래그하면 카메라가 이동합니다. 휠·확대 버튼·두 손가락으로 확대하고 전체 맵에서 상대 위치를 찾으세요. 봇 추적 버튼이나 C로 돌아옵니다.',hint:'별똥지원·좌표비콘은 목표를 탭합니다. 목표 선택 중 드래그하면 카메라만 이동합니다.',icon:'map'},
-  {title:'자석와이어와 쌍날개팩',body:'자석와이어를 선택해 발사하면 지형에 연결됩니다. A/D로 흔들고 W/S 또는 로프 버튼으로 길이를 바꿉니다. Space를 다시 누르면 해제됩니다. 쌍날개팩은 상승·하강 버튼 또는 W/S로 조절합니다.',hint:'고정 지형이 파괴되면 와이어가 해제됩니다. 연료와 제한된 탄약을 확인하세요.',icon:'rope'},
-  {title:'준비 완료',body:'Enter나 턴 넘김 버튼으로 차례를 넘길 수 있습니다. 정지 버튼을 누르거나 가이드를 열면 전투가 멈춥니다. 완료한 대전 결과와 선택한 설정은 이 브라우저에 저장됩니다.',hint:'다른 기기·브라우저로 자동 동기화되지 않습니다. 기록 화면에서 JSON으로 내보낼 수 있습니다.',icon:'flag'}
+  {title:'처음 시작하기',body:'시작 화면에서 혼자 처음 해요를 누르면 움직이고 쏘는 법을 직접 해 볼 수 있어요. 둘이 대전은 같은 기기를 번갈아 써요.',hint:'대전에서는 두 팀이 번갈아 움직여요. 상대 팀의 봇이 모두 탈락하면 이겨요.',icon:'target'},
+  {title:'움직이고 뛰기',body:'←·→ 또는 A·D 키로 움직이고 W 키로 뛰어요. W를 빠르게 두 번 누르면 뒤로 돌아 뛰어요.',touch:'좌우 화살표를 눌러 움직이고 ⤒ 점프 버튼으로 뛰어요. 점프를 빠르게 두 번 누르면 뒤로 돌아 뛰어요.',hint:'높은 곳에서 떨어지면 체력이 줄고, 물에 빠지면 탈락해요. 주황색 감응타일은 가까이 가면 터져요.',icon:'jump'},
+  {title:'각도를 고르고 쏘기',body:'수평선은 0°예요. 숫자로 각도를 고르고, 스페이스바나 발사 버튼을 누르고 있다가 떼면 포탄이 날아가요.',touch:'수평선은 0°예요. 숫자로 각도를 고르고, 발사 버튼을 누르고 있다가 떼면 포탄이 날아가요.',hint:'점선은 지금 힘으로 어디까지 날아갈지 보여 줘요. 힘을 모으면 점선이 바뀌어요. 날아갈 길 보기로 끝점도 확인해요.',icon:'target'},
+  {title:'전장 화면 움직이기',body:'화면을 끌어 전장을 살펴보고, 마우스 휠이나 설정의 ＋·−로 크기를 바꿔요. 내 봇으로 돌아가기를 누르면 조작 중인 봇이 보여요.',touch:'화면을 끌어 전장을 살펴보고, 두 손가락을 벌리거나 모아 크기를 바꿔요. 내 봇으로 돌아가기를 누르면 조작 중인 봇이 보여요.',hint:'전장 전체 보기로 양쪽 위치를 한눈에 볼 수 있어요. 목표를 고르는 중에도 화면을 끌 수 있어요.',icon:'map'},
+  {title:'무기와 이동 도구',body:'무기·도구를 열면 쓰는 방법별로 모여 있어요. 자석와이어의 줄 길이와 쌍날개팩의 높이는 W·S 키로 조절해요.',touch:'무기·도구를 열면 쓰는 방법별로 모여 있어요. 줄 길이나 비행 높이를 바꿀 때 필요한 버튼이 나타나요.',hint:'도구마다 사용법이 달라요. 고른 도구의 이름 옆에 나오는 안내를 읽어 보세요.',icon:'rope'},
+  {title:'차례 넘기기와 저장',body:'내 차례 넘기기로 다음 차례로 갈 수 있어요. 일시정지를 누르면 시간이 멈춰요.',hint:'각도 알아보기는 완료한 발사부터 이어할 수 있어요. 일반 대전을 끝내면 결과만 이 브라우저에 남아요.',icon:'flag'}
 ];
-function renderGuide(){const step=GUIDE_STEPS[guideStep];document.getElementById('guideTitle').textContent=step.title;document.getElementById('guideBody').textContent=step.body;document.getElementById('guideHint').textContent=step.hint;document.getElementById('guideProgress').textContent=String(guideStep+1).padStart(2,'0')+' / 06';document.getElementById('guideArt').innerHTML=weaponIcon(step.icon);document.getElementById('guidePrev').disabled=guideStep===0;document.getElementById('guideNext').textContent=guideStep===5?'가이드 완료':'다음'}
+function renderGuide(){const step=GUIDE_STEPS[guideStep];document.getElementById('guideTitle').textContent=step.title;document.getElementById('guideBody').textContent=isMobileDevice()&&step.touch?step.touch:step.body;document.getElementById('guideHint').textContent=step.hint;document.getElementById('guideProgress').textContent=(guideStep+1)+' / '+GUIDE_STEPS.length;document.getElementById('guideArt').innerHTML=weaponIcon(step.icon);document.getElementById('guidePrev').disabled=guideStep===0;document.getElementById('guideNext').textContent=guideStep===5?'도움 닫기':'다음'}
 function openGuide(){guideStep=0;renderGuide();openGameDialog(document.getElementById('guideDialog'))}
 function openHistory(){deleteArmed=false;document.getElementById('clearHistory').textContent='기록 삭제';renderHistory();openGameDialog(document.getElementById('historyDialog'))}
 function initPersistence(){
@@ -67,7 +69,7 @@ function initPersistence(){
   document.getElementById('creditsClose').addEventListener('click',()=>document.getElementById('creditsDialog').close());
   document.getElementById('creditsDialog').addEventListener('close',closeGameDialog);
   loadSettings();loadResults();
-  if(readSaved(STORAGE_KEYS.guide)?.completed===true)document.getElementById('homeGuide').textContent='플레이 가이드 다시 보기';
+  if(readSaved(STORAGE_KEYS.guide)?.completed===true)document.getElementById('homeGuide').textContent='조작 도움 다시 보기';
   for(const id of OPTION_IDS)document.getElementById(id).addEventListener('change',saveSettings);
   for(const id of ['guideBtn','homeGuide'])document.getElementById(id).addEventListener('click',openGuide);
   for(const id of ['historyBtn','homeHistory'])document.getElementById(id).addEventListener('click',openHistory);

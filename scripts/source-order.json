@@ -15,5 +15,6 @@
   "src/persistence.js",
   "src/pair.js",
   "src/lesson.js",
+  "src/onboarding.js",
   "src/boot.js"
 ]
