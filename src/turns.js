@@ -41,7 +41,7 @@ function playerTurnLabel(){
   return mode==='pvp'?(activeTeam+1)+'번 학생 차례':isCPU()?'컴퓨터 차례':'내 차례';
 }
 function canPlayerAct(){
-  return started&&!paused&&!gameOver&&!wormIntro&&!pairNeedsReady&&!firstBattleNeedsReady&&!orientationBlocked&&!turnEnding&&!isCPU()&&!!current()?.alive;
+  return started&&!paused&&!gameOver&&!wormIntro&&!pairNeedsReady&&!firstBattleNeedsReady&&!firstBattleTimeUp&&!orientationBlocked&&!turnEnding&&!isCPU()&&!!current()?.alive;
 }
 function canMoveCurrent(){
   if((practice&&practice.firstStep!=='move')||!canPlayerAct()||walkers.length)return false;
@@ -56,10 +56,13 @@ function requestPlayerEndTurn(){
   else nextTurn(0);
 }
 
-function startGame({training=false,previous=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,beginnerBattle:shortBattle=false}={}){
-  const fieldHeight=training?(previous?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null;
+function startGame({training=false,previous=null,retryShot=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,beginnerBattle:shortBattle=false,battleComparison=null}={}){
+  const referenceShot=retryShot??previous;
+  const fieldHeight=training?(referenceShot?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null;
   practice=training?{fieldHeight,previous,lesson,returnCardId,observation:'',showPrevious:!!previous,lockedPower,firstPlay,firstStep,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
   beginnerBattle=shortBattle;firstBattleNeedsReady=false;turnUsedWeapon=false;
+  firstBattleTimeUp=false;firstBattleRetried=false;firstBattleSkipReason='';firstBattleShot=null;
+  firstBattleComparison=shortBattle?battleComparison:null;
   pairedLessonBattle=pairPractice;
   pairTurnLimit=pairTurns===2?2:4;pairPlannedAngle=null;pairPrediction=null;pairNeedsReady=false;pairTurnFired=false;pairLastShots=[null,null];
   pairTurnShots=pairPractice?Array(pairTurnLimit).fill(null):[];pairHistoryStart=1;pairMapField=null;
@@ -98,9 +101,8 @@ function startGame({training=false,previous=null,lockedPower=null,startingAngle=
       lesson||pairPractice||shortBattle||firstPlay?'coast':document.getElementById('mapTheme').value,
       shortBattle?'shortBattle':firstPlay?'firstPlay':null);
     if(training){
-      const startX=firstPlay?(previous?.origin.x??WW/2):650;
+      const startX=firstPlay?(referenceShot?.origin.x??WW/2):650;
       const bot=createWorm(0,0,startX);
-      practice.guideStartX=bot.x;
       bot.name='연습봇';bot.y=Math.round(WH*.7)-bot.r+.2;
       teams[0].worms=[bot];teams[1].worms=[];
     }else if(shortBattle){
@@ -116,6 +118,7 @@ function startGame({training=false,previous=null,lockedPower=null,startingAngle=
   selected='bazooka';ui.overlay.style.display='none';turnLeft=turnSec;turnStart=gameNow;ensureAudio();
   if(training){
     beginTurn();
+    if(firstPlay&&retryShot)facing=retryShot.prediction.face;
     aim=-(startingAngle??30);updateHUD();
     canvas.focus();last=performance.now()
   }else if(restoredPair)resumePairTurn(restoredPair.checkpoint);
@@ -185,7 +188,8 @@ function recordPairShot(weapon,angle,power,origin,direction){
 
 function returnToStart(){
   practice=null;
-  beginnerBattle=false;firstBattleNeedsReady=false;
+  beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;
+  firstBattleComparison=null;
   pairedLessonBattle=false;
   pairNeedsReady=false;
   document.getElementById('ui').classList.remove('practicing','comparing','pairedBattle');
@@ -200,11 +204,12 @@ function returnToStart(){
   document.getElementById('matchSummary').hidden=true;
   clearTimeout(toast.t);clearTimeout(bigBanner.t);ui.toast.classList.remove('show');ui.banner.classList.remove('show');ui.overlay.style.display='flex';updateHUD();
   if(document.fullscreenElement||document.webkitFullscreenElement){try{const result=(document.exitFullscreen||document.webkitExitFullscreen)?.call(document);result?.catch(()=>{})}catch{}}
-  document.getElementById('firstPlay').focus({preventScroll:true});
+  focusFirstPlay();
 }
 function nextTurn(delay=900){
-  if(turnEnding||gameOver||wormIntro||practice||pairNeedsReady||firstBattleNeedsReady)return;
+  if(turnEnding||gameOver||wormIntro||practice||pairNeedsReady||firstBattleNeedsReady||firstBattleTimeUp)return;
   if(combatUnsettled()||presentationPending()){commitAttack(0,false);return}
+  if(beginnerBattle&&activeTeam===0&&!turnUsedWeapon&&!firstBattleSkipReason)firstBattleSkipReason='manual';
   cpuWalk=null;cpuStatus='';turnEnding=true;turnLocked=true;clearInput();rope=null;jetpack=false;finishTarget();
   cancelCombat(aiTimer);aiBusy=false;
   const handoff=()=>{
@@ -236,10 +241,15 @@ function finishGame(){
     pairResult.hidden=!pairedLessonBattle;
     const firstResult=document.getElementById('firstBattleResult');
     firstResult.hidden=!beginnerBattle;
+    document.getElementById('firstBattleFeedback').hidden=!beginnerBattle;
     document.getElementById('resultPractice').hidden=!beginnerBattle;
+    document.getElementById('resultReview').hidden=!beginnerBattle||!firstBattleComparison?.previous;
     if(beginnerBattle){
       document.getElementById('matchSummary').hidden=true;
-      firstResult.textContent='남은 체력 · 나 '+teamHP(0)+' / 컴퓨터 '+teamHP(1)+'. 각도와 힘을 바꿔 다시 쏴 볼 수 있어요.';
+      firstResult.textContent='남은 체력 · 나 '+teamHP(0)+' / 컴퓨터 '+teamHP(1);
+      const [shot,next]=firstBattleFeedback();
+      document.getElementById('firstBattleShotResult').textContent=shot;
+      document.getElementById('firstBattleNext').textContent=next;
     }
     if(pairedLessonBattle){
       pairResult.textContent='짝 대전 · 남은 체력으로 결과를 정했어요.';

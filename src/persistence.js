@@ -52,7 +52,12 @@ function renderHistory(){
   for(const r of matchHistory){const item=document.createElement('article');item.className='historyItem';const title=document.createElement('strong');title.textContent=r.winner===null?'무승부':r.teams[r.winner].name+' 승리';const detail=document.createElement('p');detail.textContent=r.teams.map(t=>t.name+' '+t.hp+'HP').join(' vs ')+' · '+r.turns+'턴 · '+formatDuration(r.seconds);const date=document.createElement('small');date.textContent=new Date(r.savedAt).toLocaleString('ko-KR')+' · '+(r.mode==='cpu'?'CPU 대전':'로컬 대전');item.append(title,detail,date);list.append(item)}
 }
 function openGameDialog(dialog){modalReturnFocus=document.activeElement;modalPauseOwned=started&&!paused&&!gameOver&&!pairNeedsReady&&!firstBattleNeedsReady;if(modalPauseOwned)setPaused(true);dialog.showModal()}
-function closeGameDialog(){if(modalPauseOwned&&!gameOver)setPaused(false);modalPauseOwned=false;modalReturnFocus?.focus()}
+function closeGameDialog(){
+  if(modalPauseOwned&&!gameOver)setPaused(false);
+  modalPauseOwned=false;
+  if(modalReturnFocus?.getClientRects().length&&!modalReturnFocus.closest('[inert]'))modalReturnFocus.focus({preventScroll:true});
+  else if(!started)focusFirstPlay();
+}
 const GUIDE_STEPS=[
   {title:'처음 시작하기',body:'시작 화면에서 혼자 처음 해요를 누르면 움직이고 쏘는 법을 직접 해 볼 수 있어요. 둘이 대전은 같은 기기를 번갈아 써요.',hint:'대전에서는 두 팀이 번갈아 움직여요. 상대 팀의 봇이 모두 탈락하면 이겨요.',icon:'target'},
   {title:'움직이고 뛰기',body:'←·→ 또는 A·D 키로 움직이고 W 키로 뛰어요. W를 빠르게 두 번 누르면 뒤로 돌아 뛰어요.',touch:'좌우 화살표를 눌러 움직이고 ⤒ 점프 버튼으로 뛰어요. 점프를 빠르게 두 번 누르면 뒤로 돌아 뛰어요.',hint:'높은 곳에서 떨어지면 체력이 줄고, 물에 빠지면 탈락해요. 주황색 감응타일은 가까이 가면 터져요.',icon:'jump'},

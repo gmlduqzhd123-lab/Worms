@@ -1,3 +1,3 @@
 'use strict';
 
-initGraphics();initPersistence();syncStartLabel();initThemes();syncMobileOrientation();updateAudioButtons();resize();initLessonSharing();requestAnimationFrame(loop);
+initGraphics();initPersistence();loadSoloCheckpoint();syncStartLabel();initThemes();syncMobileOrientation();updateAudioButtons();resize();initLessonSharing();focusFirstPlay();requestAnimationFrame(loop);

@@ -24,12 +24,14 @@ let cardAfterPractice=null;
 function readingLessonAngle(){
   return !!practice?.lesson&&!practice.previous&&!practice.prediction;
 }
-function validLessonShot(shot,angle){
+function validPracticeShot(shot,angle){
   const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=10000&&Math.abs(p.y)<=10000;
   const list=points=>Array.isArray(points)&&points.length>0&&points.length<=500&&points.every(point);
-  return shot?.prediction?.angle===angle&&shot.prediction.powerValue===LESSON_POWER&&shot.prediction.power===35&&
+  const prediction=shot?.prediction,power=prediction?.powerValue;
+  return prediction?.angle===angle&&Number.isFinite(power)&&power>=.12&&power<=1&&prediction.power===Math.round(power*100)&&
     point(shot.origin)&&point(shot.impact)&&point(shot.prediction.end)&&list(shot.path)&&list(shot.prediction.points);
 }
+function validLessonShot(shot,angle){return validPracticeShot(shot,angle)&&shot.prediction.powerValue===LESSON_POWER}
 function validLessonDraft(saved){
   const guesses=[...lessonIntro.querySelectorAll('input')].map(choice=>choice.value);
   return saved?.version===1&&guesses.includes(saved.guess)&&Array.isArray(saved.shots)&&saved.shots.length<=2&&
@@ -108,25 +110,23 @@ function persistLesson(draft){
 }
 function saveLessonCheckpoint(){
   if(!practice?.lesson)return;
-  const shots=[];
-  for(const shot of [practice.previous,practice.complete?practice:null]){
-    if(shot)shots.push({origin:shot.origin,impact:shot.impact,path:shot.path,prediction:shot.prediction});
-  }
+  const shots=[practice.previous,practice.complete?practice:null].filter(Boolean).map(serializePracticeShot);
   persistLesson({version:1,guess:practice.lesson.guess,shots,observation:practice.observation});
 }
-function restoreLessonShot(shot){
+function serializePracticeShot({origin,impact,path,prediction}){return {origin,impact,path,prediction}}
+function restorePracticeShot(shot,fieldHeight=820){
   const {origin,impact,path,prediction}=shot;
-  return {origin,impact,path,prediction,fieldHeight:820,stats:measureTrajectory(shot)};
+  return {origin,impact,path,prediction,fieldHeight,stats:measureTrajectory(shot)};
 }
 function openLessonDraft(draft){
-  const previous=draft.shots[0]?restoreLessonShot(draft.shots[0]):null;
+  const previous=draft.shots[0]?restorePracticeShot(draft.shots[0]):null;
   startGame({
     training:true,previous,lockedPower:LESSON_POWER,startingAngle:previous?60:30,
     lesson:{guess:draft.guess,shared:sharedLessonLink}
   });
   practice.observation=draft.observation;
   if(draft.shots[1]){
-    Object.assign(practice,restoreLessonShot(draft.shots[1]));
+    Object.assign(practice,restorePracticeShot(draft.shots[1]));
     turnLocked=true;
     finishPractice();
     showPracticeResult();
@@ -254,7 +254,8 @@ function trajectoryRows(result){
     style:shot===result?currentTrack:previousTrack
   }));
 }
-const cells=value=>value.toFixed(1)+'칸';
+const cellTenths=value=>Math.round(value*10);
+const cells=value=>(cellTenths(value)/10).toFixed(1)+'칸';
 function resultCondition(rows){
   const equal=rows.every(row=>row.powerValue===rows[0].powerValue);
   return (equal?'공통 발사력 '+rows[0].power+'%':'발사력 '+rows.map(row=>row.power+'%').join(' / '))+' · 평지 · 바람 없음';
@@ -263,12 +264,12 @@ function explainLessonFinding(rows,guess){
   return '내 예상 '+guess+' · '+lessonComparison(rows);
 }
 function lessonComparison([a,b]){
-  const heightDifference=Math.round((a.height-b.height)*10);
-  const distanceDifference=Math.round((a.distance-b.distance)*10);
+  const heightDifference=cellTenths(a.height)-cellTenths(b.height);
+  const distanceDifference=cellTenths(a.distance)-cellTenths(b.distance);
   const height=heightDifference===0?'두 발의 높이가 같았어요':(heightDifference>0?a.angle:b.angle)+'°가 더 높았어요';
   const distance=distanceDifference===0?'가로 거리는 같았어요':
     (distanceDifference>0?a.angle:b.angle)+'°가 가로로 '+cells(Math.abs(distanceDifference)/10)+' 더 멀리 갔어요';
-  return height+'. '+distance+'.';
+  return '이번 발사에서는 '+height+'. '+distance+'.';
 }
 function wrapResultText(pen,text){
   const lines=[];
@@ -297,10 +298,10 @@ function drawResultFigure(surface,rows,note=null,pairReport=null){
   if(!preview){
     pen.fillStyle='#fff2c2';pen.font='800 28px system-ui';pen.fillText('조준! 각도왕 · '+(pairReport?'수업 결과 카드':'탄도 비교'),30,41);
     pen.fillStyle='#d6e8f2';pen.font='600 19px system-ui';pen.fillText(resultCondition(rows)+' · 단위: 게임 칸',30,72);
-    if(pairReport)pen.fillText(lessonComparison(rows),30,98);
+    if(rows.length===2)pen.fillText(lessonComparison(rows),30,98,900);
   }
 
-  const top=preview?37:pairReport?139:113,bottom=preview?164:295,start=46,span=820;
+  const top=preview?37:rows.length===2?139:113,bottom=preview?164:295,start=46,span=820;
   const baseY=Math.max(...rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y)));
   const highY=Math.min(...rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y)));
   const forwardX=(point,shot)=>(point.x-shot.origin.x)*(shot.prediction.face??1);
@@ -349,7 +350,7 @@ function drawResultFigure(surface,rows,note=null,pairReport=null){
     if(pairReport.map)drawPairReferenceMap(pen,30,y,900,132,pairReport.map.field,pairReport.map.marks);
   }
 }
-function showPracticeResult(result=practice,{quickReview=false,classCard=null}={}){
+function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false}={}){
   if(!result?.complete)return;
   shownResult=result;shownClassCard=classCard;
   const pairReport=classCard?.report;
@@ -357,19 +358,33 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null}={
   document.getElementById('practiceDownloadStatus').textContent=unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
   document.getElementById('practiceResultScroll').scrollTop=0;
   const rows=trajectoryRows(result),summary=document.getElementById('trajectoryDetails');
+  const soloComparison=!!result.firstPlay&&rows.length===2;
+  practiceResult.classList.toggle('soloComparison',soloComparison);
   const condition=document.getElementById('practiceCondition');
-  condition.hidden=!quickReview;
-  if(quickReview)condition.textContent=resultCondition(rows);
+  condition.hidden=!quickReview&&!soloComparison;
+  if(soloComparison)condition.textContent='같은 위치 · 힘 '+rows[0].power+'% 고정 · 바람 없음';
+  else if(quickReview)condition.textContent=resultCondition(rows);
+  const measurements=document.getElementById('soloMeasurements');
+  measurements.hidden=!soloComparison;
+  if(soloComparison){
+    rows.forEach((row,index)=>{
+      const [height,distance]=measurements.tBodies[0].rows[index].querySelectorAll('td');
+      height.textContent=cells(row.height);
+      distance.textContent=cells(row.distance);
+    });
+  }
   drawResultFigure(document.getElementById('trajectoryFigure'),rows);
+  summary.hidden=soloComparison;
   summary.textContent=rows.map(row=>row.angle+'° · 가장 높은 곳 '+cells(row.height)+' · 옆으로 간 거리 '+cells(row.distance)+
     (row.matched?' · 예상한 곳에 떨어졌어요.':' · 예상한 곳과 떨어진 곳을 비교해요.')).join(' ');
   const finding=document.getElementById('lessonFinding'),paired=!!result.lesson&&rows.length===2;
-  const canContinueAlone=result===practice&&rows.length===2&&!result.lesson?.shared;
+  const canContinueAlone=(result===practice||soloReview)&&rows.length===2&&!result.lesson?.shared;
+  const reviewingBattle=started&&gameOver&&beginnerBattle&&soloReview;
   document.getElementById('lessonQuickSummary').hidden=rows.length!==2||quickReview;
   document.getElementById('lessonQuickShots').hidden=!pairReport;
   if(rows.length===2)finding.textContent=paired?explainLessonFinding(rows,result.lesson.guess):lessonComparison(rows);
   document.getElementById('resultPair').hidden=!paired||result!==practice;
-  document.getElementById('resultSoloBattle').hidden=!canContinueAlone;
+  document.getElementById('resultSoloBattle').hidden=!canContinueAlone||reviewingBattle;
   document.getElementById('resultRetryComparison').hidden=!canContinueAlone;
   document.getElementById('resultFinishLesson').hidden=!canContinueAlone;
   document.getElementById('cardNextGroup').hidden=!classCard;
@@ -443,7 +458,7 @@ function showSavedLessonResult({quickReview=false,classCard=null}={}){
   const draft=classCard?.lesson??recentLesson;
   if(!draft?.shots[1])return;
   showPracticeResult({
-    ...restoreLessonShot(draft.shots[1]),previous:restoreLessonShot(draft.shots[0]),
+    ...restorePracticeShot(draft.shots[1]),previous:restorePracticeShot(draft.shots[0]),
     lesson:{guess:draft.guess},observation:draft.observation,complete:true
   },{quickReview,classCard});
 }
@@ -471,7 +486,12 @@ document.getElementById('pairNextGroup').addEventListener('click',()=>openLesson
 document.getElementById('practicePair').addEventListener('click',startPairBattle);
 document.getElementById('resultPair').addEventListener('click',startPairBattle);
 document.getElementById('practiceResultClose').addEventListener('click',()=>practiceResult.close());
-for(const [id,action] of [['resultSoloBattle',()=>startFirstBattle()],['resultRetryComparison',()=>startFirstPlay(false)],['resultFinishLesson',returnToStart]]){
+document.getElementById('resultSoloBattle').addEventListener('click',()=>{
+  const compared=shownResult;
+  afterPracticeResult=()=>startFirstBattle(compared);
+  practiceResult.close();
+});
+for(const [id,action] of [['resultRetryComparison',()=>startFirstPlay(false)],['resultFinishLesson',returnToStart]]){
   document.getElementById(id).addEventListener('click',()=>{
     afterPracticeResult=action;practiceResult.close();
   });
@@ -516,7 +536,8 @@ observationInput.addEventListener('input',()=>{
   if(shownClassCard){
     shownClassCard.lesson.observation=shownResult.observation;
     persistClassCard(shownClassCard);
-  }else if(shownResult===practice)saveLessonCheckpoint();
+  }else if(shownResult.firstPlay)saveSoloCheckpoint(shownResult);
+  else if(shownResult===practice)saveLessonCheckpoint();
   else if(recentLesson)persistLesson({...recentLesson,observation:shownResult.observation});
 });
 function classCardFilename(card){
@@ -543,6 +564,6 @@ document.getElementById('practiceDownload').addEventListener('click',()=>{
 document.getElementById('pairDownload').addEventListener('click',()=>{
   if(recentClassCard?.id!==matchId)return;
   const draft=recentClassCard.lesson;
-  const previous=restoreLessonShot(draft.shots[0]),lastShot=restoreLessonShot(draft.shots[1]);
+  const previous=restorePracticeShot(draft.shots[0]),lastShot=restorePracticeShot(draft.shots[1]);
   downloadLessonFigure(trajectoryRows({...lastShot,previous}),draft.observation,recentClassCard,document.getElementById('pairDownloadStatus'));
 });

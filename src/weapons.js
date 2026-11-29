@@ -37,7 +37,11 @@ function fireStart(){
   if(selected==='sheep'){releaseSheep();return}
   if(selected==='drill'){dropDrill();return}
   if(selected==='shotgun'&&shotgunRemain===1){shootShotgun(w,1);return}
-  if(!charging){charging=true;firstChargeStarted=true;chargeAt=gameNow;ui.powerBox.classList.add('show');updateHUD()}
+  if(!charging){
+    charging=true;firstChargeStarted=true;chargeAt=gameNow;
+    if(soloPowerIsFixed()){fireEnd();return}
+    ui.powerBox.classList.add('show');updateHUD();
+  }
 }
 function fireEnd(){
   if(!charging||paused||gameOver||turnLocked||retreatUntil>gameNow)return;
@@ -73,6 +77,12 @@ function createBallistic(type,w,pwr,ang,face,target=null){
 function spawnBallistic(type,w,pwr,ang,face,target=null){
   const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
   if(report)shot.pairReport=report;
+  if(beginnerBattle&&w.team===0){
+    const opponent=nearestEnemy(w);
+    firstBattleShot={angle:Math.round(-ang),power:Math.round(pwr*100),face,opponent,
+      towardTarget:!!opponent&&(opponent.x-w.x)*face>0,event:null,offset:0,damage:0};
+    shot.firstBattleReport=firstBattleShot;
+  }
   projectiles.push(shot);commitAttack();
   playSFX(['grenade','banana','sacred','cluster'].includes(type)?'throw':type==='homing'?'homing':type==='mortar'?'mortar':'launch')
 }
@@ -220,13 +230,20 @@ function projectileStep(p,dt){
   }
   const bounces=p.bounce,event=advanceBallistic(p,dt);if(p.bounce<bounces)playSFX('bounce');if(!event)return false;
   if(p.pairReport)p.pairReport.landing={x:p.x,y:p.y,event};
+  const firstReport=p.firstBattleReport,opponent=firstReport?.opponent,hpBefore=opponent?.hp;
+  if(firstReport){
+    firstReport.event=event;
+    firstReport.offset=opponent?(p.x-opponent.x)*firstReport.face:0;
+  }
   if(event==='water'){playSFX('splash');burst(p.x,waterY,'#9eeeff',12);return true}
   if(event==='bounds')return true;
   if(['banana','cluster'].includes(p.type)){splitBomb(p,weaponBalance[p.type].children);return true}
   if(p.type==='mortar'){splitBomb(p,4);return true}
   if(p.type==='sacred'){if(!p.holyPlayed)playSFX('holy');explode(p.x,p.y,weaponBalance.sacred.radius,weaponBalance.sacred.damage,'sacred');bigBanner('별빛 방출!',850);return true}
   const balance=weaponBalance[p.type]||weaponBalance.bazooka;
-  explode(p.x,p.y,balance.radius,p.damage??balance.damage,p.type);return true
+  explode(p.x,p.y,balance.radius,p.damage??balance.damage,p.type);
+  if(opponent)firstReport.damage=hpBefore-opponent.hp;
+  return true;
 }
 function walkerStep(o,dt){
   o.life-=dt;o.vy=Math.min(8,o.vy+G*dt*60);let nx=o.x+o.vx*dt*60,ny=o.y+o.vy*dt*60;

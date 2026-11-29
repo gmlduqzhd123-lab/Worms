@@ -6,12 +6,16 @@ function battlePhase(){
   if(paused)return {id:'paused',text:'일시정지',timer:'Ⅱ'};
   if(pairNeedsReady)return {id:'pairReady',text:(activeTeam+1)+'P 준비 대기',timer:String(turnSec)};
   if(firstBattleNeedsReady)return {id:'firstReady',text:'준비하고 시작해요',timer:String(turnSec)};
+  if(firstBattleTimeUp)return {id:'firstTimeUp',text:'시간이 끝났어요',timer:'0'};
   if(practice)return {id:'practice',text:practice.complete?'탄도 비교':practice.prediction?'발사 진행 중':'시간 제한 없음',timer:'∞'};
   if(wormIntro)return {id:'intro',text:wormIntro.overview?'양 팀 전체 위치':'전장 둘러보기 · '+(wormIntro.index+1)+' / '+wormIntro.worms.length,timer:(2-wormIntro.elapsed).toFixed(1)};
   if(turnEnding)return {id:'handoff',text:'다음 팀으로 교대',timer:'↔'};
   if(deploymentRetreatActive())return {id:'retreat',text:'설치한 폭탄에서 벗어나세요',timer:((deploymentRetreatUntil-gameNow)/1000).toFixed(1)};
   if(attackCommitted||turnLocked){const flying=projectiles.length||walkers.length||pendingEmissions;return {id:'resolve',text:flying?'공격 진행 중':healthAnimating()?'체력 감소 표시 중':deathPending()?'사망 연출 중':'충돌 화면 확인',timer:'…'}};
-  if(retreatUntil>gameNow)return {id:'retreat',text:'안전한 곳으로 후퇴',timer:((retreatUntil-gameNow)/1000).toFixed(1)};
+  if(retreatUntil>gameNow){
+    const text=beginnerBattle?(isCPU()?'결과를 기다려요':'곧 컴퓨터 차례예요'):'안전한 곳으로 후퇴';
+    return {id:'retreat',text,timer:((retreatUntil-gameNow)/1000).toFixed(1)};
+  }
   if(charging)return {id:'charge',text:'발사력 '+Math.round(clamp((gameNow-chargeAt)/1600,.12,1)*100)+'%',timer:String(Math.max(0,Math.ceil(turnLeft)))};
   return {id:'aim',text:isCPU()?(cpuStatus||'조준하는 중'):'이동 · 무기 선택 · 조준',timer:String(Math.max(0,Math.ceil(turnLeft)))};
 }
@@ -68,6 +72,7 @@ weaponDialog.addEventListener('close',()=>{
 
 const hud={
   root:document.getElementById('ui'),top:document.getElementById('top'),
+  battle:document.getElementById('battleHud'),
   session:document.getElementById('sessionControls'),preview:document.getElementById('previewFitBtn'),
   preset:document.getElementById('aimPreset'),custom:document.getElementById('aimCurrent'),
   angle:document.getElementById('aimReadout'),fireText:document.getElementById('fireButtonText'),
@@ -88,7 +93,8 @@ function turnCue(phase){
   if(practice&&phase.id==='practice')return practice.complete?'두 발을 비교해요':practice.prediction?'포탄이 날아가는 중':'시간 제한 없이 연습';
   if(phase.id==='charge')return '힘이 차고 있어요';
   if(phase.id==='aim')return mode==='cpu'&&!isCPU()&&turnNo>1?'다시 내 차례':playerTurnLabel();
-  if(phase.id==='handoff')return '다음 차례로 넘어가요';
+  if(phase.id==='handoff')return beginnerBattle?(isCPU()?'곧 결과를 볼 수 있어요':'컴퓨터 차례로 넘어가요'):'다음 차례로 넘어가요';
+  if(phase.id==='resolve'&&beginnerBattle&&isCPU()&&phase.text!=='공격 진행 중')return '컴퓨터 발사 끝 · 결과 대기';
   if(phase.id==='resolve')return phase.text==='공격 진행 중'
     ?(isCPU()?'컴퓨터 포탄이 날아가는 중':mode==='pvp'?(activeTeam+1)+'번 학생의 공격 중':'내 포탄이 날아가는 중')
     :phase.text==='충돌 화면 확인'?'포탄이 떨어진 곳을 보는 중':phase.text;
@@ -100,6 +106,13 @@ function windText(){
   return '바람 '+(wind<0?'왼쪽':'오른쪽')+'으로 '+(speed<2?'약하게':speed<4?'보통':'강하게');
 }
 function sessionSaveText(detail=false){
+  if(practice?.firstPlay){
+    if(recentSoloPlay&&!soloPlayStored)return detail?'이번 창에서 이어 볼 수 있어요.':'이번 창에서 이어하기';
+    if(!recentSoloPlay)return detail?'완료한 발사는 시작 화면에서 이어 볼 수 있어요.':'완료한 발사부터 저장해요';
+    return recentSoloPlay.shots.length===1
+      ?(detail?'저장한 첫 발을 바탕으로 시작 화면에서 60°부터 이어할 수 있어요.':'저장됨 · 60°부터 이어하기')
+      :(detail?'저장한 두 발의 결과는 시작 화면에서 다시 볼 수 있어요.':'저장됨 · 두 발 다시 보기');
+  }
   if(practice?.lesson)return lessonStored&&recentLesson?.shots?.length
     ?(detail?'시작 화면으로 돌아가요. 각도 알아보기에서 완료한 발사 다음부터 이어할 수 있어요.':'완료한 발사 다음부터 이어하기')
     :(detail?'시작 화면으로 돌아가요. 완료하고 저장된 발사는 아직 없어요.':'아직 저장된 발사가 없어요');
@@ -155,6 +168,9 @@ function fireActionLabel(){
 }
 
 function updateHUD(){
+  const menuOpen=!started||gameOver;
+  setHUDFlag(hud.battle,'inert',menuOpen);
+  setHUDFlag(canvas,'inert',menuOpen);
   const max=Math.max(1,teams[0].worms.length*100);
   for(const [i,fill,meta] of [[0,ui.fillA,ui.metaA],[1,ui.fillB,ui.metaB]]){
     const bots=living(i),hp=bots.reduce((sum,bot)=>sum+bot.hp,0),percent=Math.round(100000*hp/max)/1000;
@@ -176,7 +192,7 @@ function updateHUD(){
   setHUDAttribute(hud.top,'data-team',String(activeTeam));
   setHUDFlag(hud.session,'hidden',!started);
   setHUDText(document.getElementById('sessionSaveNote'),sessionSaveText());
-  setHUDFlag(document.getElementById('fieldViews'),'hidden',!started||gameOver||!!wormIntro||firstBattleNeedsReady||pairNeedsReady||
+  setHUDFlag(document.getElementById('fieldViews'),'hidden',!started||gameOver||!!wormIntro||firstBattleNeedsReady||firstBattleTimeUp||pairNeedsReady||
     !!practice?.complete||practice?.firstStep==='move'||practice?.firstStep==='angle');
   const readyPanel=document.getElementById('pairReadyPanel');
   setHUDFlag(readyPanel,'hidden',!pairNeedsReady||paused||gameOver);
@@ -216,16 +232,22 @@ function updateHUD(){
   const hideAngle=readingLessonAngle()&&!practice.angleRevealed;
   if(hud.root.classList.contains('readingAngle')!==hideAngle)hud.root.classList.toggle('readingAngle',hideAngle);
   setHUDText(hud.angle,hideAngle?'힘 '+percent+'% 고정':
-    '각도 '+angle+'°'+(usesPower?' · 힘 '+(selected==='shotgun'&&shotgunRemain===1?100:percent)+'%':''));
+    '각도 '+angle+'°'+(usesPower?' · 힘 '+(selected==='shotgun'&&shotgunRemain===1?100:percent)+'%':'')+(soloPowerIsFixed()?' 고정':''));
   const action=fireActionLabel();
   setHUDText(hud.fireText,charging?width:action);
   setHUDAttribute(hud.fireText.parentElement,'aria-label',action);
   if(charging&&ui.power.style.width!==width)ui.power.style.width=width;
-  const showCoach=(beginnerBattle||(!practice&&turnNo===1&&!firstChargeStarted))&&aimGuide&&action==='발사';
+  const guideBattlePower=beginnerBattle&&aimPhase&&canFireCurrent();
+  const showCoach=guideBattlePower||(!practice&&turnNo===1&&!firstChargeStarted&&aimGuide&&action==='발사');
   setHUDFlag(hud.coach,'hidden',!showCoach);
-  setHUDText(hud.coach,charging?'준비되면 떼기':'누르고 있다가 떼기');
+  setHUDFlag(firstBattlePowerMeter,'hidden',!guideBattlePower);
+  if(guideBattlePower){
+    const fill=firstBattlePowerMeter.firstElementChild;
+    if(fill.style.width!==width)fill.style.width=width;
+    setHUDText(hud.coach,charging&&percent>=FIRST_BATTLE_TARGET_POWER?'지금 떼어요':FIRST_BATTLE_TARGET_POWER+'%쯤에 떼기');
+  }else setHUDText(hud.coach,charging?'준비되면 떼기':'누르고 있다가 떼기');
   updateBattleHint(phase);
-  updateOnboardingHUD(aimGuide);
+  updateOnboardingHUD(aimGuide,aimPhase);
   syncBattleControls(aimGuide,canChoose);
   updateWeaponHUD(canChoose);
   if(practice)updatePracticeHUD(angle);
@@ -241,9 +263,9 @@ function updatePracticeHUD(angle){
     const matched=dist(end.x,end.y,practice.impact.x,practice.impact.y)<2;
     text=angle+'°의 예상점과 실제 착탄점'+(matched?'이 일치했어요.':'을 비교해 보세요.');
     if(guided)text=second?'30°·60° 탐구 완료 · 힘 35% 고정':'1/2 · 30° 완료 · 같은 힘으로 60°를 쏴 보세요.';
-    else if(practice.firstPlay)text=second?'두 발의 높이와 멀리 간 거리를 비교해요.':'첫 발을 쐈어요! 같은 힘으로 두 번째 발을 준비해요.';
+    else if(practice.firstPlay)text=second?'두 발의 높이와 가로 거리를 비교해요.':'첫 발 · '+angle+'° · 힘 '+power+'%. 다시 쏘거나 60°를 준비해요.';
     else text=angle+'° · 힘 '+power+'% · '+text;
-    setHUDText(hud.practiceCompare,practice.firstPlay?'같은 힘으로 두 번째 발 준비':'같은 힘으로 '+nextPracticeAngle(angle)+'° 쏘기');
+    setHUDText(hud.practiceCompare,practice.firstPlay?'같은 힘으로 60° 준비':'같은 힘으로 '+nextPracticeAngle(angle)+'° 쏘기');
   }else if(practice.firstPlay)text=firstPracticePrompt();
   else if(practice.prediction)text='실제 포탄이 날아가는 모습을 보세요.';
   else if(guided)text=second?'2/2 · 60° · 힘 35% 고정 · 발사 버튼을 눌러 보세요.':
@@ -266,19 +288,23 @@ function updatePracticeHUD(angle){
   }
   if(practice.complete){
     setHUDFlag(hud.practiceCompare,'hidden',(guided||practice.firstPlay)&&second);
-    setHUDFlag(document.getElementById('practiceRetry'),'hidden',(guided&&!second)||practice.firstPlay);
-    setHUDText(document.getElementById('practiceRetry'),guided?'다시 탐구':'한 발 더');
+    setHUDFlag(document.getElementById('practiceRetry'),'hidden',(guided&&!second)||(practice.firstPlay&&second));
+    setHUDText(document.getElementById('practiceRetry'),practice.firstPlay?'첫 발 다시 쏘기':guided?'다시 탐구':'한 발 더');
     setHUDFlag(document.getElementById('practiceLarge'),'hidden',(guided||practice.firstPlay)&&!second);
     setHUDText(document.getElementById('practiceLarge'),practice.firstPlay?'두 발 비교하기':'결과 크게 보기');
     setHUDFlag(document.getElementById('practicePair'),'hidden',!guided||!second);
     setHUDFlag(document.getElementById('practiceReturnCard'),'hidden',!practice.returnCardId);
-    setHUDFlag(document.getElementById('practiceSoloBattle'),'hidden',!(second&&(guided||practice.firstPlay))||!!practice.lesson?.shared);
+    setHUDFlag(document.getElementById('practiceSoloBattle'),'hidden',!second||!guided||!!practice.lesson?.shared);
   }
 }
 function retryPractice(samePower){
   if(!practice?.complete)return;
   if(practice.lesson&&!samePower){openLessonIntro();return}
   const previous={fieldHeight:practice.fieldHeight,prediction:practice.prediction,path:practice.path,impact:practice.impact,origin:practice.origin,stats:practice.stats};
+  if(practice.firstPlay&&!samePower){
+    startGame({training:true,firstPlay:true,firstStep:'fire',startingAngle:30,retryShot:previous});
+    return;
+  }
   startGame({
     training:true,previous,
     lesson:practice.lesson,
@@ -310,11 +336,13 @@ function finishPractice(){
   practice.complete=true;
   practice.stats=measureTrajectory(practice);
   saveLessonCheckpoint();
+  saveSoloCheckpoint(practice);
   hud.root.classList.add('comparing');
   document.getElementById('practiceActions').hidden=false;
   updatePracticeHUD(Math.round(-aim));
   fitPracticeView();
   (hud.practiceCompare.hidden?document.getElementById('practiceLarge'):hud.practiceCompare).focus();
+  if(practice.firstPlay&&practice.previous)showPracticeResult();
 }
 function fitPracticeView(){
   const points=practice.showPrevious?[...practice.path,...practice.previous.path]:practice.path;

@@ -7,6 +7,7 @@ function syncMobileOrientation(){
   document.getElementById('rotateNotice').hidden=!blocked;document.getElementById('ui').inert=blocked;
   const options=document.getElementById('battleOptions'),layout=mobile?'mobile':'desktop';if(options.dataset.layout!==layout){options.open=!mobile;options.dataset.layout=layout}
   if(started&&!gameOver&&(changed||(blocked&&!paused)))applyGamePause(pauseIntent||blocked);
+  if(changed&&!blocked&&!started)focusFirstPlay();
   updateFullscreenButton();
 }
 function updateFullscreenButton(){const button=document.getElementById('fullscreenBtn');button.hidden=!isMobileDevice()||!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);button.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'전체 화면 해제':'전체 화면'}
@@ -36,6 +37,8 @@ addEventListener('keydown',e=>{
   if(e.shiftKey&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();if(!e.repeat)nudgeAim(e.key==='ArrowUp'?1:-1);return}
   const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
   if(!started||e.repeat)return;
+  if((k==='ArrowLeft'||k==='a')&&moveFirstPractice(-1))return;
+  if((k==='ArrowRight'||k==='d')&&moveFirstPractice(1))return;
   if(!paused&&(e.key==='w'||e.key==='W'))jump();
   if(e.key===' ')fireStart();
   if(e.key==='Escape'){if(targetMode)cancelTargetSelection();else setPaused(!paused)}
@@ -94,7 +97,10 @@ document.getElementById('practiceRetry').addEventListener('click',()=>retryPract
 document.getElementById('practiceCompare').addEventListener('click',()=>retryPractice(true));
 document.getElementById('practicePrevious').addEventListener('click',togglePreviousPractice);
 document.getElementById('practiceHome').addEventListener('click',returnToStart);
-document.getElementById('rematch').addEventListener('click',()=>{requestGameFullscreen();startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,beginnerBattle,selectedMode:mode})});
+document.getElementById('rematch').addEventListener('click',()=>{
+  requestGameFullscreen();
+  startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,beginnerBattle,battleComparison:firstBattleComparison,selectedMode:mode});
+});
 document.getElementById('resultHome').addEventListener('click',returnToStart);
 document.getElementById('quitBtn').addEventListener('click',()=>{
   if(!started)return;
@@ -123,7 +129,16 @@ function controlKey(action){return{left:'a',right:'d',aimup:'ArrowUp',aimdown:'A
 function syncHeldKeys(){for(const k of ['a','d','ArrowUp','ArrowDown','w','s'])keys[k]=[...heldControls.values()].some(a=>controlKey(a)===k)}
 document.querySelectorAll('.ctrl').forEach(btn=>{
   const action=btn.dataset.act;btn.addEventListener('contextmenu',e=>e.preventDefault());
-  btn.addEventListener('pointerdown',e=>{e.preventDefault();if(heldControls.has(e.pointerId)||btn.disabled||!canPlayerAct())return;btn.setPointerCapture(e.pointerId);heldControls.set(e.pointerId,action);syncHeldKeys();if(action==='jump')jump();if(action==='fire')fireStart()});
+  const step=action==='left'?-1:action==='right'?1:0;
+  btn.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    if(heldControls.has(e.pointerId)||btn.disabled||!canPlayerAct())return;
+    if(step&&moveFirstPractice(step))return;
+    btn.setPointerCapture(e.pointerId);heldControls.set(e.pointerId,action);syncHeldKeys();
+    if(action==='jump')jump();
+    if(action==='fire')fireStart();
+  });
+  if(step)btn.addEventListener('click',e=>{if(e.detail===0)moveFirstPractice(step)});
   function release(e,cancelled){if(!heldControls.has(e.pointerId))return;heldControls.delete(e.pointerId);syncHeldKeys();if(action==='fire'){if(cancelled){charging=false;ui.powerBox.classList.remove('show')}else fireEnd()}}
   btn.addEventListener('pointerup',e=>release(e,false));btn.addEventListener('pointercancel',e=>release(e,true));btn.addEventListener('lostpointercapture',e=>release(e,true));
 });

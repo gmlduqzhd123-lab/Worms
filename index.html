@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="39">
+<meta name="wormfront-version" content="40">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -37,8 +37,9 @@
 </head>
 <body>
 <div id="rotateNotice" hidden><div><span aria-hidden="true">↻</span><h2>기기를 가로로 돌려 주세요</h2><p>가로로 돌리면 게임을 시작하거나 이어할 수 있어요.</p><details id="portraitHelp"><summary>처음 하는 방법</summary><ol><li>시작 화면에서 <b>혼자 처음 해요</b>를 누르세요.</li><li>화살표로 움직이고 30°를 고르세요.</li><li><b>발사</b>를 누르고 있다가 떼세요.</li></ol></details></div></div>
-<canvas id="game" tabindex="-1" aria-label="게임 전장"></canvas>
+<canvas id="game" tabindex="-1" aria-label="게임 전장" inert></canvas>
 <div id="ui">
+  <div id="battleHud" inert>
   <div id="top">
     <div class="card team left"><div class="teamName" id="nameA">플레이어</div><div class="hp"><div id="fillA"></div></div><div class="meta" id="metaA"></div></div>
     <div class="card" id="center"><div id="turnLabel" role="status">전투 준비</div><div id="timer">45</div><div id="wind"></div><div id="subhud"></div></div>
@@ -82,6 +83,14 @@
     <p>코랄색은 내 봇, 민트색은 컴퓨터 봇이에요. 처음엔 힘을 35%쯤 모아 보세요.</p>
     <button type="button" class="btn primary" id="firstBattleGo">준비됐어요</button>
   </section>
+  <section id="firstBattleTimeout" hidden aria-labelledby="firstBattleTimeoutTitle">
+    <h2 id="firstBattleTimeoutTitle">시간이 끝났어요</h2>
+    <p id="firstBattleTimeoutCopy">한 번 더 준비하거나 컴퓨터 차례로 넘어가요.</p>
+    <div class="dialogActions">
+      <button type="button" class="btn primary" id="firstBattleRetry">다시 준비</button>
+      <button type="button" class="btn ghost" id="firstBattleSkip">발사 없이 넘기기</button>
+    </div>
+  </section>
   <p id="battleHint" role="status" hidden></p>
   <section id="pairReadyPanel" hidden aria-labelledby="pairReadyTitle">
     <div class="pairReadyCopy"><h2 id="pairReadyTitle"></h2><p>한 사람씩 한 발 쏴 봐요. 언덕 앞은 출발 쪽이에요.</p></div>
@@ -116,7 +125,15 @@
 
   <div id="mobile">
     <div class="pad movementPad"><button class="ctrl" data-act="left" aria-label="왼쪽 이동">◀</button><button class="ctrl" data-act="jump" aria-label="점프">⤒</button><button class="ctrl" data-act="right" aria-label="오른쪽 이동">▶</button></div>
-    <div class="pad firePad"><button class="ctrl" data-act="aimup" aria-label="조준 높이기">↗</button><button class="ctrl" data-act="fire" aria-label="발사" aria-describedby="fireCoach"><span id="fireButtonText">발사</span><span id="fireCoach" hidden>길게 눌러 놓기</span></button><button class="ctrl" data-act="aimdown" aria-label="조준 낮추기">↘</button></div>
+    <div class="pad firePad">
+      <p id="firstBattleShotAlert" role="status" hidden>아직 한 발도 안 쐈어요.</p>
+      <button class="ctrl" data-act="aimup" aria-label="조준 높이기">↗</button>
+      <button class="ctrl" data-act="fire" aria-label="발사" aria-describedby="fireCoach">
+        <span id="fireButtonText">발사</span><span id="fireCoach" hidden>길게 눌러 놓기</span>
+        <span id="firstBattlePowerMeter" aria-hidden="true" hidden><span></span></span>
+      </button>
+      <button class="ctrl" data-act="aimdown" aria-label="조준 낮추기">↘</button>
+    </div>
   </div>
 
   <div id="weaponDock">
@@ -143,6 +160,7 @@
     <button type="button" id="weaponPickerBtn" class="toolBtn" aria-haspopup="dialog" aria-controls="weaponDialog">무기·도구</button>
   </div>
 
+  </div>
   <div id="overlay">
     <div id="panel">
       <div class="homeCrew" aria-hidden="true"><img src="./assets/images/bot-scout.png"><img src="./assets/images/bot-relay.png"><img src="./assets/images/bot-nova.png"></div><div class="brandLine">각도 학습 · 턴제 전략 게임</div>
@@ -153,7 +171,7 @@
         <button type="button" class="btn ghost" id="twoPlayerStart"><strong>둘이 대전</strong><small>한 기기를 번갈아 써요</small></button>
         <button type="button" class="btn ghost" id="lessonStart"><strong>각도 알아보기</strong><small>같은 힘으로 30°와 60°를 비교해요</small></button>
       </div>
-      <div class="homeExtras"><button class="btn ghost" id="homeClassCard" hidden>모둠별 결과 카드</button><button type="button" class="btn ghost" id="practiceStart">한 발 연습</button><button class="btn ghost" id="homeGuide">조작 도움</button></div>
+      <div class="homeExtras"><button type="button" class="btn ghost" id="homeSoloResume" hidden>60°부터 이어하기</button><button class="btn ghost" id="homeClassCard" hidden>모둠별 결과 카드</button><button type="button" class="btn ghost" id="practiceStart">한 발 연습</button><button class="btn ghost" id="homeGuide">조작 도움</button></div>
       <details id="homeSupport"><summary>공유·설정</summary>
       <div class="homeExtras"><button type="button" class="homeChip install" data-ys-install>앱 설치 안내</button><button type="button" class="homeChip" data-qr>수업용 QR·링크</button><button class="btn ghost" id="homeHistory">대전 기록</button><button class="btn ghost" id="homeCredits">제작 정보</button></div>
       <p id="storageStatus" class="storageNote" aria-live="polite">설정과 완료한 대전 기록은 이 브라우저에 저장돼요.</p>
@@ -185,6 +203,7 @@
     </div>
     <section id="resultPanel" aria-labelledby="resultTitle" hidden>
       <h2 id="resultTitle" tabindex="-1"></h2><p id="matchSummary" hidden></p><p id="pairResult" hidden></p><p id="firstBattleResult" hidden></p>
+      <div id="firstBattleFeedback" hidden><p id="firstBattleShotResult"></p><p id="firstBattleNext"></p></div>
       <div class="dialogActions" id="pairResultActions" hidden><button type="button" class="btn ghost" id="pairLessonReview">수업 결과 카드</button><button type="button" class="btn primary" id="pairDownload">결과 그림 저장</button><button type="button" class="btn ghost" id="pairNextGroup">다음 모둠 시작</button></div>
       <p id="pairDownloadStatus" role="status"></p>
       <div id="pairReflection" hidden><h3>마지막 조준 발사</h3><ul><li id="pairShot1"></li><li id="pairShot2"></li></ul>
@@ -192,7 +211,7 @@
       <p>어디에 떨어질 거라고 생각했나요? 실제로는 어디에 떨어졌나요?</p>
       <div id="pairUnfired" hidden><p id="pairUnfiredText"></p><button type="button" class="btn ghost" id="pairPracticeTry">한 발 연습하기</button></div>
       </div>
-      <div class="dialogActions"><button type="button" class="btn ghost" id="resultHome">시작 화면</button><button type="button" class="btn ghost" id="resultPractice" hidden>두 각도 다시 비교하기</button><button type="button" class="btn primary" id="rematch">같은 설정으로 다시 대전</button></div>
+      <div class="dialogActions"><button type="button" class="btn ghost" id="resultHome">시작 화면</button><button type="button" class="btn ghost" id="resultReview" hidden>내 두 발 다시 보기</button><button type="button" class="btn ghost" id="resultPractice" hidden>새로 비교하기</button><button type="button" class="btn primary" id="rematch">같은 설정으로 다시 대전</button></div>
     </section>
   </div>
 </div>
@@ -252,6 +271,10 @@
   <div id="practiceResultScroll">
     <p id="practiceCondition" hidden></p>
     <section id="lessonQuickSummary" aria-label="핵심 결과" hidden>
+      <table id="soloMeasurements" aria-label="두 발의 높이와 가로 거리" hidden>
+        <thead><tr><th scope="col">각도</th><th scope="col">최고 높이</th><th scope="col">가로 거리</th></tr></thead>
+        <tbody><tr><th scope="row">30°</th><td></td><td></td></tr><tr><th scope="row">60°</th><td></td><td></td></tr></tbody>
+      </table>
       <p id="lessonFinding"></p><ul id="lessonQuickShots" hidden><li id="lessonQuickShot1"></li><li id="lessonQuickShot2"></li></ul>
     </section>
     <canvas id="trajectoryFigure" width="960" height="410" role="img" aria-describedby="trajectoryDetails"></canvas>
@@ -268,7 +291,7 @@
     </section>
   </div>
   <div id="practiceResultFooter">
-    <div class="dialogActions"><button type="button" class="btn ghost" id="practiceDownload">결과 그림 저장</button><button type="button" class="btn primary" id="cardNextGroup" hidden>다음 모둠 시작</button><button type="button" class="btn ghost" id="resultPair" hidden>같은 기기에서 둘이 대전</button><button type="button" class="btn primary" id="resultSoloBattle" hidden>컴퓨터와 짧게 대전</button><button type="button" class="btn ghost" id="resultRetryComparison" hidden>한 번 더 비교하기</button><button type="button" class="btn ghost" id="resultFinishLesson" hidden>여기서 마치기</button><button type="button" class="btn primary" id="practiceResultReturnCard" hidden>이 모둠 결과로 돌아가기</button></div>
+    <div class="dialogActions"><button type="button" class="btn ghost" id="practiceDownload">결과 그림 저장</button><button type="button" class="btn primary" id="cardNextGroup" hidden>다음 모둠 시작</button><button type="button" class="btn ghost" id="resultPair" hidden>같은 기기에서 둘이 대전</button><button type="button" class="btn primary" id="resultSoloBattle" hidden>컴퓨터와 짧게 대전</button><button type="button" class="btn ghost" id="resultRetryComparison" hidden>새로 비교하기</button><button type="button" class="btn ghost" id="resultFinishLesson" hidden>여기서 마치기</button><button type="button" class="btn primary" id="practiceResultReturnCard" hidden>이 모둠 결과로 돌아가기</button></div>
     <p id="practiceDownloadStatus" role="status"></p>
   </div>
 </dialog>
