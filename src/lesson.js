@@ -3,8 +3,11 @@
 const LESSON_POWER=.35;
 const LESSON_KEY='wormfront.lesson.v1';
 const CLASS_CARD_KEY='wormfront.class-card.v1';
+const CLASS_CARD_ARCHIVE_KEY='wormfront.class-cards.v1';
+const CLASS_CARD_LIMIT=12;
 const lessonIntro=document.getElementById('lessonIntro');
 const practiceResult=document.getElementById('practiceResult');
+const classCardArchive=document.getElementById('classCardArchive');
 const lessonBegin=document.getElementById('lessonBegin');
 const observationInput=document.getElementById('practiceObservation');
 const previousTrack={color:'#e3bbff',dash:[5,6],shape:'diamond'};
@@ -12,8 +15,10 @@ const currentTrack={color:'#72e4ff',dash:[],shape:'circle'};
 let openSharedLesson=false;
 let pairAfterClose=false,nextGroupAfterCard=false;
 let sharedLessonLink=false,sharedPairLimit=null,recentLesson=null,lessonStored=true;
-let recentClassCard=null,classCardStored=true;
+let recentClassCard=null,classCards=[],unstoredClassCards=new Set();
+let archiveSelectedCard=null,archiveFromLesson=false,returnToCardArchive=false;
 let afterLessonIntro=null,shownResult=null,shownClassCard=null;
+let cardAfterPractice=null;
 
 function readingLessonAngle(){
   return !!practice?.lesson&&!practice.previous&&!practice.prediction;
@@ -34,19 +39,33 @@ function readLessonCheckpoint(){
   if(!validLessonDraft(saved))return null;
   return {version:1,guess:saved.guess,shots:saved.shots,observation:saved.observation.slice(0,100)};
 }
-function readClassCard(){
-  const card=readSaved(CLASS_CARD_KEY);
-  const labels=list=>Array.isArray(list)&&list.length===2&&list.every(label=>typeof label==='string'&&label.length<=300);
+function validateClassCard(card){
+  const labels=(list,min=2,max=min)=>Array.isArray(list)&&list.length>=min&&list.length<=max&&
+    list.every(label=>typeof label==='string'&&label.length<=300);
+  const validMark=mark=>mark&&[1,2,3,4].includes(mark.turn)&&validPairPoint(mark.landing)&&
+    Object.hasOwn(PAIR_LANDING_LABELS,mark.landing.event);
   if(card?.version!==1||typeof card.id!=='string'||!/^[a-z0-9-]{1,80}$/i.test(card.id)||
     !Number.isFinite(Date.parse(card.completedAt))||!validLessonDraft(card.lesson)||card.lesson.shots.length!==2||
     typeof card.report?.title!=='string'||card.report.title.length>100||
-    !labels(card.report.lines)||!labels(card.report.summary))return null;
+    !labels(card.report.lines)||!labels(card.report.summary)||
+    (card.report.turns!==undefined&&!labels(card.report.turns,1,4))||
+    (card.report.map!==undefined&&(!validPairMapField(card.report.map?.field)||
+      !Array.isArray(card.report.map.marks)||card.report.map.marks.length>4||!card.report.map.marks.every(validMark))))return null;
   card.lesson.observation=card.lesson.observation.slice(0,100);
   return card;
 }
+function readClassCards(){
+  const archive=readSaved(CLASS_CARD_ARCHIVE_KEY);
+  const cards=Array.isArray(archive)?archive.slice(0,CLASS_CARD_LIMIT):[readSaved(CLASS_CARD_KEY)];
+  return cards.map(validateClassCard).filter(Boolean);
+}
 function persistClassCard(card){
-  recentClassCard=card;
-  classCardStored=writeSaved(CLASS_CARD_KEY,card);
+  const previous=classCards.findIndex(existing=>existing.id===card.id);
+  if(previous===-1)classCards=[card,...classCards].slice(0,CLASS_CARD_LIMIT);
+  else classCards[previous]=card;
+  recentClassCard=classCards[0];
+  if(writeSaved(CLASS_CARD_ARCHIVE_KEY,classCards))unstoredClassCards.clear();
+  else unstoredClassCards.add(card.id);
   updateClassCardAccess();
 }
 function saveClassCard(){
@@ -56,12 +75,31 @@ function saveClassCard(){
     report:{
       title:'짝 대전 · 마지막 조준 발사 ('+turnNo+'/'+pairTurnLimit+'턴)',
       lines:pairLastShots.map(formatPairShot),
-      summary:pairLastShots.map(formatPairShotSummary)
+      summary:pairLastShots.map(formatPairShotSummary),
+      ...(pairTurnLimit===4&&{turns:pairTurnHistory()}),
+      ...(pairMapField&&{map:{field:pairMapField,marks:pairMapMarks()}})
     }
   });
 }
 function updateClassCardAccess(){
   document.getElementById('homeClassCard').hidden=!recentClassCard;
+}
+function openCardArchive(fromLesson=false){
+  if(!classCards.length)return;
+  archiveFromLesson=fromLesson;
+  archiveSelectedCard=null;
+  const list=document.getElementById('classCardList');
+  list.replaceChildren();
+  const format=new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeStyle:'medium'});
+  for(const card of classCards){
+    const item=document.createElement('li'),time=document.createElement('time'),button=document.createElement('button');
+    time.dateTime=card.completedAt;time.textContent=format.format(new Date(card.completedAt));
+    button.type='button';button.className='btn ghost';button.textContent='카드 열기';
+    button.setAttribute('aria-label',time.textContent+' 결과 카드 열기');button.dataset.cardId=card.id;
+    button.addEventListener('click',()=>{archiveSelectedCard=card;classCardArchive.close()});
+    item.append(time,button);list.append(item);
+  }
+  openGameDialog(classCardArchive);
 }
 function persistLesson(draft){
   recentLesson=draft;
@@ -101,6 +139,15 @@ function showLessonChoice(fresh=false){
   document.getElementById('lessonSaved').hidden=!saved&&!resumePair;
   document.getElementById('lessonPrediction').hidden=saved||resumePair;
   document.getElementById('lessonClassCard').hidden=fresh||!recentClassCard;
+  const replaceActivity=fresh&&(recentPair||(recentLesson&&recentLesson.shots.length<2));
+  document.getElementById('lessonReplaceActivity').hidden=!replaceActivity;
+  document.getElementById('lessonReplacementStatus').textContent='';
+  if(replaceActivity){
+    document.getElementById('lessonReplaceText').textContent=recentPair
+      ?'첫 발 준비를 누르면 저장된 '+recentPair.limit+'턴 대전('+recentPair.turn+'턴 · '+(recentPair.team+1)+'P 차례)이 새 활동으로 바뀌어요.'
+      :'첫 발 준비를 누르면 진행 중인 각도 탐구가 새 활동으로 바뀌어요.';
+    document.getElementById('lessonKeepActivity').textContent=recentPair?'이전 대전으로 돌아가기':'이전 탐구로 돌아가기';
+  }
   document.getElementById('pairSaved').hidden=!resumePair;
   pairResume.hidden=!resumePair;
   document.getElementById('lessonSavedText').hidden=!saved;
@@ -126,6 +173,7 @@ function openLessonIntro(fresh=false){
   lessonBegin.disabled=true;
   showLessonChoice(fresh);
   openGameDialog(lessonIntro);
+  lessonIntro.scrollTop=0;
 }
 function maybeOpenSharedLesson(){
   if(!openSharedLesson||orientationBlocked||started)return;
@@ -135,7 +183,7 @@ function maybeOpenSharedLesson(){
 function initLessonSharing(){
   recentLesson=readLessonCheckpoint();
   recentPair=loadPairCheckpoint();
-  recentClassCard=readClassCard();updateClassCardAccess();
+  classCards=readClassCards();recentClassCard=classCards[0]??null;updateClassCardAccess();
   const params=new URL(location.href).searchParams;
   sharedLessonLink=params.get('lesson')==='angle';
   const limit=params.get('turns');
@@ -211,32 +259,44 @@ function resultCondition(rows){
   return (equal?'공통 발사력 '+rows[0].power+'%':'발사력 '+rows.map(row=>row.power+'%').join(' / '))+' · 평지 · 바람 없음';
 }
 function explainLessonFinding(rows,guess){
-  const highest=rows.reduce((a,b)=>a.height>b.height?a:b);
-  const difference=Math.abs(rows[0].distance-rows[1].distance);
-  return '내 예상 '+guess+' · '+highest.angle+'°가 더 높았어요. 가로 거리 차이는 '+cells(difference)+'이에요.';
+  return '내 예상 '+guess+' · '+lessonComparison(rows);
 }
-function drawWrappedResultText(pen,text,y,step){
+function lessonComparison([a,b]){
+  const heightDifference=Math.round((a.height-b.height)*10);
+  const distanceDifference=Math.round((a.distance-b.distance)*10);
+  const height=heightDifference===0?'두 발의 높이가 같았어요':(heightDifference>0?a.angle:b.angle)+'°가 더 높았어요';
+  const distance=distanceDifference===0?'가로 거리는 같았어요':
+    (distanceDifference>0?a.angle:b.angle)+'°가 가로로 '+cells(Math.abs(distanceDifference)/10)+' 더 멀리 갔어요';
+  return height+'. '+distance+'.';
+}
+function wrapResultText(pen,text){
+  const lines=[];
   let line='';
   for(const char of text){
     if(line&&pen.measureText(line+char).width>890){
       const lastSpace=line.lastIndexOf(' ');
       const end=lastSpace>0?lastSpace:line.length;
-      pen.fillText(line.slice(0,end),30,y);
-      line=line.slice(end).trimStart();y+=step;
+      lines.push(line.slice(0,end));
+      line=line.slice(end).trimStart();
     }
     line+=char;
   }
-  if(line)pen.fillText(line,30,y);
-  return y+step;
+  if(line)lines.push(line);
+  return lines;
 }
 function drawResultFigure(surface,rows,note=null,pairReport=null){
-  surface.width=960;surface.height=pairReport?745:note===null?410:555;
+  surface.width=960;
   const pen=surface.getContext('2d');
+  pen.font='600 20px system-ui';
+  const pairLines=(pairReport?.turns??pairReport?.lines??[]).map(line=>wrapResultText(pen,line));
+  const pairTextHeight=pairLines.reduce((height,lines)=>height+lines.length*26+10,0);
+  surface.height=pairReport?635+pairTextHeight+(pairReport.map?138:0):note===null?410:555;
   pen.fillStyle='#0c2639';pen.fillRect(0,0,surface.width,surface.height);
   pen.fillStyle='#fff2c2';pen.font='800 28px system-ui';pen.fillText('조준! 각도왕 · '+(pairReport?'수업 결과 카드':'탄도 비교'),30,41);
   pen.fillStyle='#d6e8f2';pen.font='600 19px system-ui';pen.fillText(resultCondition(rows)+' · 단위: 게임 칸',30,72);
+  if(pairReport)pen.fillText(lessonComparison(rows),30,98);
 
-  const top=113,bottom=295,start=46,span=820;
+  const top=pairReport?139:113,bottom=295,start=46,span=820;
   const baseY=Math.max(...rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y)));
   const highY=Math.min(...rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y)));
   const maxX=Math.max(1,...rows.flatMap(({shot})=>shot.path.map(p=>p.x-shot.origin.x)));
@@ -267,14 +327,18 @@ function drawResultFigure(surface,rows,note=null,pairReport=null){
   if(note!==null){
     pen.fillStyle='#fff2c2';pen.font='800 21px system-ui';pen.fillText('내가 발견한 점',30,444);
     pen.fillStyle='#e3edf3';pen.font='500 22px system-ui';
-    drawWrappedResultText(pen,note||'________________________________',475,26);
+    wrapResultText(pen,note||'________________________________').forEach((line,i)=>pen.fillText(line,30,475+26*i));
   }
   if(pairReport){
     pen.strokeStyle='#6c8799';pen.lineWidth=1;pen.beginPath();pen.moveTo(30,548);pen.lineTo(930,548);pen.stroke();
-    pen.fillStyle='#fff2c2';pen.font='800 21px system-ui';pen.fillText(pairReport.title,30,580);
+    pen.fillStyle='#fff2c2';pen.font='800 21px system-ui';pen.fillText(pairReport.turns?'짝 대전 · 차례별 조준 발사':pairReport.title,30,580);
     pen.fillStyle='#e3edf3';pen.font='600 20px system-ui';
     let y=618;
-    for(const line of pairReport.lines)y=drawWrappedResultText(pen,line,y,26)+10;
+    for(const lines of pairLines){
+      for(const line of lines){pen.fillText(line,30,y);y+=26}
+      y+=10;
+    }
+    if(pairReport.map)drawPairReferenceMap(pen,30,y,900,132,pairReport.map.field,pairReport.map.marks);
   }
 }
 function showPracticeResult(result=practice,{quickReview=false,classCard=null}={}){
@@ -282,7 +346,7 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null}={
   shownResult=result;shownClassCard=classCard;
   const pairReport=classCard?.report;
   document.getElementById('practiceResultTitle').textContent=pairReport?'수업 결과 카드':'탄도 비교 결과';
-  document.getElementById('practiceDownloadStatus').textContent=classCard&&!classCardStored?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
+  document.getElementById('practiceDownloadStatus').textContent=unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
   document.getElementById('practiceResultScroll').scrollTop=0;
   const rows=trajectoryRows(result),summary=document.getElementById('trajectoryDetails');
   const condition=document.getElementById('practiceCondition');
@@ -297,6 +361,7 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null}={
   if(paired)finding.textContent=explainLessonFinding(rows,result.lesson.guess);
   document.getElementById('resultPair').hidden=!paired||result!==practice;
   document.getElementById('cardNextGroup').hidden=!classCard;
+  document.getElementById('practiceResultReturnCard').hidden=!result.returnCardId;
   if(paired&&sharedPairLimit)document.getElementById('resultPair').textContent=sharedPairLimit+'턴 짝 대전 시작';
   document.getElementById('practiceObservationGroup').hidden=quickReview;
   document.getElementById('practiceResultFooter').hidden=quickReview;
@@ -305,6 +370,15 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null}={
     document.getElementById('practicePairReportTitle').textContent=pairReport.title;
     pairReport.lines.forEach((line,i)=>{document.getElementById('practicePairShot'+(i+1)).textContent=line});
     pairReport.summary.forEach((line,i)=>{document.getElementById('lessonQuickShot'+(i+1)).textContent=line});
+    const map=document.getElementById('classCardShotMap'),details=document.getElementById('classCardTurnDetails');
+    map.hidden=!pairReport.map;details.hidden=!pairReport.turns;details.open=false;
+    if(pairReport.map)drawPairReferenceMap(map.getContext('2d'),0,0,map.width,map.height,pairReport.map.field,pairReport.map.marks);
+    if(pairReport.turns){
+      const list=document.getElementById('classCardTurnShots');
+      list.replaceChildren(...pairReport.turns.map(line=>{
+        const item=document.createElement('li');item.textContent=line;return item;
+      }));
+    }
   }
   observationInput.value=result.observation;
   openGameDialog(practiceResult);
@@ -336,7 +410,14 @@ lessonBegin.addEventListener('click',()=>{
 });
 document.getElementById('lessonRestart').addEventListener('click',()=>{
   showLessonChoice(true);
-  lessonIntro.querySelector('input').focus();
+  const warning=document.getElementById('lessonReplaceActivity');
+  const firstControl=warning.hidden?lessonIntro.querySelector('input'):document.getElementById('lessonKeepActivity');
+  firstControl.focus({preventScroll:true});
+  lessonIntro.scrollTop=0;
+});
+document.getElementById('lessonKeepActivity').addEventListener('click',()=>{
+  if(recentPair)resumeSavedPair({fromReplacement:true});
+  else if(recentLesson)launchLessonDraft(recentLesson);
 });
 document.getElementById('lessonResume').addEventListener('click',()=>{if(recentLesson)launchLessonDraft(recentLesson)});
 document.getElementById('lessonRevealAngle').addEventListener('click',()=>{
@@ -355,16 +436,41 @@ function showSavedLessonResult({quickReview=false,classCard=null}={}){
 }
 function openClassCard(){if(recentClassCard)showSavedLessonResult({classCard:recentClassCard})}
 document.getElementById('pairLessonReview').addEventListener('click',openClassCard);
-document.getElementById('homeClassCard').addEventListener('click',openClassCard);
+document.getElementById('homeClassCard').addEventListener('click',()=>openCardArchive());
 document.getElementById('lessonClassCard').addEventListener('click',()=>{
-  afterLessonIntro=openClassCard;
+  afterLessonIntro=()=>openCardArchive(true);
   lessonIntro.close();
+});
+document.getElementById('classCardArchiveClose').addEventListener('click',()=>classCardArchive.close());
+classCardArchive.addEventListener('close',()=>{
+  closeGameDialog();
+  if(archiveSelectedCard){
+    returnToCardArchive=true;
+    showSavedLessonResult({classCard:archiveSelectedCard});
+    archiveSelectedCard=null;
+  }else if(archiveFromLesson){
+    archiveFromLesson=false;
+    openLessonIntro();
+  }
 });
 document.getElementById('pairReadyStudy').addEventListener('click',()=>{if(pairNeedsReady)showSavedLessonResult({quickReview:true})});
 document.getElementById('pairNextGroup').addEventListener('click',()=>openLessonIntro(true));
 document.getElementById('practicePair').addEventListener('click',startPairBattle);
 document.getElementById('resultPair').addEventListener('click',startPairBattle);
 document.getElementById('practiceResultClose').addEventListener('click',()=>practiceResult.close());
+document.getElementById('classCardTurnDetails').addEventListener('toggle',event=>{
+  if(event.currentTarget.open)event.currentTarget.scrollIntoView({block:'start'});
+});
+function returnToPracticeCard(){
+  const card=classCards.find(card=>card.id===practice?.returnCardId);
+  if(!card)return;
+  if(practiceResult.open){
+    cardAfterPractice=card;
+    practiceResult.close();
+  }else showSavedLessonResult({classCard:card});
+}
+document.getElementById('practiceReturnCard').addEventListener('click',returnToPracticeCard);
+document.getElementById('practiceResultReturnCard').addEventListener('click',returnToPracticeCard);
 document.getElementById('cardNextGroup').addEventListener('click',()=>{
   nextGroupAfterCard=true;
   practiceResult.close();
@@ -373,7 +479,13 @@ practiceResult.addEventListener('close',()=>{
   shownResult=null;shownClassCard=null;
   closeGameDialog();
   if(pairAfterClose){pairAfterClose=false;startPairBattle()}
-  if(nextGroupAfterCard){nextGroupAfterCard=false;openLessonIntro(true)}
+  if(nextGroupAfterCard){nextGroupAfterCard=false;returnToCardArchive=false;openLessonIntro(true)}
+  else if(returnToCardArchive){returnToCardArchive=false;openCardArchive(archiveFromLesson)}
+  else if(cardAfterPractice){
+    const card=cardAfterPractice;
+    cardAfterPractice=null;
+    showSavedLessonResult({classCard:card});
+  }
 });
 observationInput.addEventListener('input',()=>{
   if(!shownResult)return;

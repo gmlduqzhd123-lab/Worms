@@ -62,7 +62,7 @@ function createBallistic(type,w,pwr,ang,face,target=null){
     vx:Math.cos(rad)*face*speed,vy:Math.sin(rad)*speed,r:rule.r,life:rule.life,bounce:rule.bounce||0,owner:w,target}
 }
 function spawnBallistic(type,w,pwr,ang,face,target=null){
-  const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr);
+  const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
   if(report)shot.pairReport=report;
   projectiles.push(shot);commitAttack();
   playSFX(['grenade','banana','sacred','cluster'].includes(type)?'throw':type==='homing'?'homing':type==='mortar'?'mortar':'launch')
@@ -120,7 +120,7 @@ function getShotPreview(){
   const value={...trace,type,power,angle:aim,face:facing};shotPreviewCache={key,value};return value;
 }
 function shootShotgun(w,pwr){
-  const report=recordPairShot('shotgun',aim,pwr);
+  const report=recordPairShot('shotgun',aim,pwr,w,facing);
   const trace=traceShotgun(w,pwr,aim,facing),{x,y}=trace.end,hit=trace.hit;
   if(report)report.landing={...trace.end};
   rememberImpact(x,y);carve(x,y,15);burst(x,y,'#ffe3a0',9);if(hit)damage(hit,25,(hit.x-w.x>0?1:-1)*1.8,-1.4);shotgunRemain--;playSFX('shotgun');

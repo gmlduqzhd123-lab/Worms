@@ -223,6 +223,7 @@ function updatePracticeHUD(angle){
     setHUDText(document.getElementById('practiceRetry'),guided?'다시 탐구':'한 발 더');
     setHUDFlag(document.getElementById('practiceLarge'),'hidden',guided&&!second);
     setHUDFlag(document.getElementById('practicePair'),'hidden',!guided||!second);
+    setHUDFlag(document.getElementById('practiceReturnCard'),'hidden',!practice.returnCardId);
   }
 }
 function retryPractice(samePower){
@@ -232,6 +233,7 @@ function retryPractice(samePower){
   startGame({
     training:true,previous,
     lesson:practice.lesson,
+    returnCardId:practice.returnCardId,
     lockedPower:samePower?previous.prediction.powerValue:null,
     startingAngle:samePower?nextPracticeAngle(previous.prediction.angle):null
   });

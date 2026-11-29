@@ -349,7 +349,13 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 }
 #ui.waitingForPair :is(#weaponDock,#mobile,#utilityControls){visibility:hidden}
 #resultPanel{max-height:calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 20px);overflow-y:auto}
-#pairShotMap{display:block;width:100%;height:auto;margin-top:7px;border-radius:6px;border:1px solid #7392a3}
+#pairShotMap,#classCardShotMap,#pairReadyMap{display:block;width:100%;height:auto;margin-top:7px;border-radius:6px;border:1px solid #7392a3}
+#pairReadyMap{margin-top:0}
+#classCardTurnDetails{margin-top:8px;font-size:13px}
+#classCardTurnDetails summary{cursor:pointer;color:#ffe49b;font-weight:800}
+#classCardTurnShots{margin:7px 0;padding-left:24px;line-height:1.6;list-style:none}
+#classCardList{padding:0;list-style:none}
+#classCardList li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 0;border-bottom:1px solid #466a80}
 #pairReflection h3{margin:12px 0 5px;color:#ffe49b;font-size:14px}
 #pairReflection ul{margin:0;padding:0;list-style:none;font-size:13px;line-height:1.5}
 #pairReflection p{margin:6px 0 0;font-size:13px}
@@ -359,6 +365,9 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 #pairResumeStatus:empty{display:none}
 .lessonSavedActions{justify-content:flex-start;flex-wrap:wrap;margin-top:8px}
 #lessonClassCard{margin-top:8px}
+#lessonReplaceActivity{margin-top:8px;padding:6px 8px;border:1px solid #ad9b73;border-radius:8px}
+#lessonReplaceActivity p{margin:0 0 5px;color:#ffe49b;font-size:13px}
+#lessonReplacementStatus:empty{display:none}
 #practiceCondition{margin:2px 0 6px;color:#ffe49b;font-size:13px;font-weight:700}
 #lessonReadAngle{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:5px;font-size:12px}
 #lessonRevealAngle{min-height:32px;padding:4px 9px;pointer-events:auto}
@@ -379,6 +388,7 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
   #resultPanel:has(#pairReflection:not([hidden])) h2{font-size:19px}
   #resultPanel:has(#pairReflection:not([hidden])) #matchSummary{padding:5px 8px}
   #pairShotMap{max-height:62px;object-fit:contain}
+  #pairReadyMap{max-height:56px;object-fit:contain}
   #pairReflection h3{margin-top:5px}
   #pairReflection ul,#pairReflection p{font-size:11px}
   #resultPanel:has(#pairReflection:not([hidden])) .dialogActions{margin-top:8px;gap:5px}

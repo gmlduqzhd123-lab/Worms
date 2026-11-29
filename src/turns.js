@@ -56,11 +56,12 @@ function requestPlayerEndTurn(){
   else nextTurn(0);
 }
 
-function startGame({training=false,previous=null,lockedPower=null,startingAngle=null,lesson=null,pairPractice=false,pairTurns=4,restoredPair=null}={}){
+function startGame({training=false,previous=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,pairPractice=false,pairTurns=4,restoredPair=null}={}){
   const fieldHeight=training?(previous?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null;
-  practice=training?{fieldHeight,previous,lesson,observation:'',showPrevious:!!previous,lockedPower,aimed:!!previous,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
+  practice=training?{fieldHeight,previous,lesson,returnCardId,observation:'',showPrevious:!!previous,lockedPower,aimed:!!previous,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
   pairedLessonBattle=pairPractice;
   pairTurnLimit=pairTurns===2?2:4;pairPlannedAngle=null;pairPrediction=null;pairNeedsReady=false;pairTurnFired=false;pairLastShots=[null,null];
+  pairTurnShots=pairPractice?Array(pairTurnLimit).fill(null):[];pairHistoryStart=1;pairMapField=null;
   applyClassroomAudio(!!lesson?.shared||(pairPractice&&(!!classroomAudioBase||!!restoredPair?.checkpoint.classroom)));
   setHUDText(document.getElementById('practiceTitle'),lesson?'각도 탐구':'한 발 연습');
   document.getElementById('pairResult').hidden=true;
@@ -97,6 +98,7 @@ function startGame({training=false,previous=null,lockedPower=null,startingAngle=
       teams[0].worms=[bot];teams[1].worms=[];
     }else{placeWorms(pairPractice?2:undefined);seedMines(initialMineCount)}
   }
+  if(pairPractice)pairMapField=restoredPair?.checkpoint.mapField??capturePairMapField();
   projectiles=[];particles=[];explosions=[];damageLabels=[];walkers=[];rope=null;jetpack=false;targetMode=null;targetPoint=null;
   activeTeam=0;activeIdx=[0,0];turnNo=0;sudden=false;gameOver=false;paused=false;started=true;
   if(!restoredPair)waterY=baseWater;
@@ -138,7 +140,7 @@ function beginTurn(){
   ui.targetTip.style.display='none';turnLeft=turnSec;turnStart=gameNow;wind=practice?0:rand(-.062,.062);aim=-45;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;if(overview){overview=false;cameraZoom=1;document.getElementById('overviewBtn').textContent='전체 맵'}camera.manualUntil=0;focusOn(w.x,w.y,true);toast(`${mode==='pvp'?playerTurnLabel():teams[activeTeam].name} · ${w.name}`,1200);if(!pairNeedsReady)playSFX('turn');updateHUD();
   initialBattleView=!practice&&turnNo===1;if(initialBattleView)fitBattleView();
-  if(pairNeedsReady){savePairCheckpoint();updateHUD();document.getElementById('pairReadyAction').focus()}
+  if(pairNeedsReady){savePairCheckpoint();updateHUD();renderPairReadyMap();document.getElementById('pairReadyAction').focus()}
   if(isCPU())scheduleAI()
 }
 function startPairedTurn(){
@@ -150,10 +152,14 @@ function startPairedTurn(){
   ensureAudio();
   playSFX('turn');
 }
-function recordPairShot(weapon,angle,power){
+function recordPairShot(weapon,angle,power,origin,direction){
   if(!pairedLessonBattle)return null;
   pairTurnFired=true;
-  return pairLastShots[activeTeam]={weapon,plannedAngle:pairPlannedAngle,prediction:pairPrediction,angle:Math.round(-angle),power:Math.round(power*100),wind,landing:null};
+  const shot={weapon,plannedAngle:pairPlannedAngle,prediction:pairPrediction,angle:Math.round(-angle),
+    power:Math.round(power*100),wind,landing:null,launch:{x:origin.x,y:origin.y,direction}};
+  pairLastShots[activeTeam]=shot;
+  pairTurnShots[turnNo-1]=shot;
+  return shot;
 }
 
 function returnToStart(){
@@ -214,7 +220,7 @@ function finishGame(){
       document.getElementById('pairResultActions').hidden=false;
       document.getElementById('pairLessonReview').hidden=!cardAvailable;
       document.getElementById('pairDownload').hidden=!cardAvailable;
-      if(cardAvailable&&!classCardStored)document.getElementById('pairDownloadStatus').textContent='브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.';
+      if(cardAvailable&&unstoredClassCards.has(matchId))document.getElementById('pairDownloadStatus').textContent='브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.';
     }
     document.getElementById('rematch').classList.toggle('primary',!pairedLessonBattle);
     document.getElementById('rematch').classList.toggle('ghost',pairedLessonBattle);
