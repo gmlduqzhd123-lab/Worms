@@ -27,7 +27,9 @@ function visualBlast(x,y,r,kind='impact'){
 }
 function explode(x,y,r=58,maxD=55,soundType=null){
   rememberImpact(x,y);
-  boomSound(r,soundType);carve(x,y,r*.77);cameraShake=Math.max(cameraShake,Math.min(6,r*.07));visualBlast(x,y,r);
+  boomSound(r,soundType);cameraShake=Math.max(cameraShake,Math.min(6,r*.07));visualBlast(x,y,r);
+  if(practice?.duelPractice)return;
+  carve(x,y,r*.77);
   for(const t of teams)for(const w of t.worms){if(!w.alive)continue;const d=dist(x,y,w.x,w.y);if(d<r){const f=1-d/r,n=Math.max(.001,d);damage(w,maxD*f,(w.x-x)/n*f*4.4,(w.y-y)/n*f*4.4-1.4*f)}}
   for(const m of mines)if(m.armed&&dist(x,y,m.x,m.y)<r*.72)m.timer=.12
 }

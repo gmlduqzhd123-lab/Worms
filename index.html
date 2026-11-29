@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="41">
+<meta name="wormfront-version" content="42">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -79,17 +79,22 @@
   <section id="wormIntro" hidden aria-label="각도봇 위치 소개"><div><strong>전장 둘러보기 <span id="introProgress"></span></strong><p id="introName"></p><p id="matchGoal">상대 팀의 봇이 모두 탈락하면 이겨요. 물에 빠지면 탈락해요.</p></div><button class="btn primary" id="skipIntro">바로 전투</button></section>
   <section id="firstBattleReady" hidden aria-labelledby="firstBattleReadyTitle">
     <h2 id="firstBattleReadyTitle">컴퓨터와 짧게 대전</h2>
-    <p>한 차례씩 쏜 뒤, 남은 체력이 더 많은 쪽이 이겨요.</p>
-    <p>코랄색은 내 봇, 민트색은 컴퓨터 봇이에요. 시작 위치에서는 힘 35%를 참고해요.</p>
+    <p>한 차례씩 쏴요. 남은 체력이 더 많은 쪽이 이겨요.</p>
+    <canvas id="firstBattleAimMap" class="shortBattleMap" width="560" height="90" role="img" aria-label="내 봇, 컴퓨터 봇과 예상 경로" aria-describedby="firstBattleAimExample"></canvas>
+    <div class="shortBattleLegend"><span class="launchMark">내 봇</span><span class="targetMark">컴퓨터 봇</span><span class="landingMark">예상 착탄점</span></div>
     <p id="firstBattleLastShot" hidden></p>
-    <button type="button" class="btn primary" id="firstBattleGo">준비됐어요</button>
+    <div class="firstBattleReadyActions">
+      <div id="firstBattleReadyAngles" role="group" aria-label="대전 시작 각도"><button type="button" class="toolBtn" data-ready-angle="30" aria-pressed="false">낮게 30°</button><button type="button" class="toolBtn" data-ready-angle="60" aria-pressed="false">높게 60°</button></div>
+      <span id="firstBattleAimExample" role="status"></span>
+      <button type="button" class="btn primary" id="firstBattleGo">35초 시작</button>
+    </div>
   </section>
   <section id="firstBattleTimeout" hidden aria-labelledby="firstBattleTimeoutTitle">
     <h2 id="firstBattleTimeoutTitle">시간이 끝났어요</h2>
-    <p id="firstBattleTimeoutCopy">한 번 더 같은 차례에서 시작할 수 있어요.</p>
+    <p>연습에서는 시간이 흐르지 않아요.</p>
     <div class="dialogActions">
-      <button type="button" class="btn primary" id="firstBattleRetry">35초 다시 시작</button>
-      <button type="button" class="btn primary" id="firstBattlePractice" hidden>연습으로 돌아가기</button>
+      <button type="button" class="btn primary" id="firstBattlePractice">시간 없이 한 발 연습</button>
+      <button type="button" class="btn ghost" id="firstBattleRetry">35초 다시 시작</button>
       <button type="button" class="btn ghost" id="firstBattleSkip">발사 없이 넘기기</button>
     </div>
   </section>
@@ -111,8 +116,10 @@
   <p id="pairShotReminder" role="status" hidden>아직 발사하지 않았어요. 이번 차례에 한 발 쏴 봐요.</p>
   <section id="practicePanel" aria-labelledby="practiceTitle" hidden>
     <h2 id="practiceTitle">한 발 연습</h2><p id="practiceStep" role="status"></p>
+    <p id="soloFlightLegend" hidden><span>보라 점선 · 30°로 쏜 길</span><span>노란 점선 · 60°로 날아갈 길</span></p>
     <button type="button" class="toolBtn" id="skipFirstGuide" hidden>안내 건너뛰기</button>
     <button type="button" class="toolBtn" id="practiceOpenSavedResult" hidden>이전 비교 보기</button>
+    <button type="button" class="toolBtn" id="timeoutPracticeReturn" hidden>대전 준비로 돌아가기</button>
     <div id="lessonReadAngle" hidden><button type="button" class="toolBtn" id="lessonRevealAngle">각도 확인</button><span id="lessonAngleAnswer" role="status"></span></div>
     <div id="practicePreviousRow" hidden><p id="practicePreviousInfo" hidden></p><button type="button" class="toolBtn" id="practicePrevious" aria-pressed="false">이전 탄도</button></div>
     <div id="practiceActions" hidden><button type="button" class="btn ghost" id="practiceHome">시작 화면</button><button type="button" class="btn ghost" id="practiceRetry">한 발 더</button><button type="button" class="btn ghost" id="practiceLarge">결과 크게 보기</button><button type="button" class="btn primary" id="practiceCompare">같은 힘으로 60° 쏘기</button><button type="button" class="btn ghost" id="practicePair" hidden>같은 기기에서 둘이 대전</button><button type="button" class="btn primary" id="practiceSoloBattle" hidden>컴퓨터와 짧게 대전</button><button type="button" class="btn primary" id="practiceReturnCard" hidden>이 모둠 결과로 돌아가기</button></div>
@@ -210,7 +217,13 @@
     </div>
     <section id="resultPanel" aria-labelledby="resultTitle" hidden>
       <h2 id="resultTitle" tabindex="-1"></h2><p id="matchSummary" hidden></p><p id="pairResult" hidden></p><p id="firstBattleResult" hidden></p>
-      <div id="firstBattleFeedback" hidden><p id="firstBattleShotResult"></p><p id="firstBattleNext"></p></div>
+      <div id="firstBattleFeedback" hidden><h3>이번 대전에서 쏜 발</h3><p id="firstBattleShotResult"></p>
+        <figure id="firstBattleImpact" hidden>
+          <canvas id="firstBattleImpactMap" class="shortBattleMap" width="560" height="66" role="img" aria-label="대전 발사 위치, 상대 봇과 실제 착탄점의 위치" aria-describedby="firstBattleShotResult"></canvas>
+          <figcaption class="shortBattleLegend"><span class="launchMark">내 발사 위치</span><span class="targetMark">상대 봇</span><span class="landingMark">실제 착탄점</span></figcaption>
+        </figure>
+        <p id="firstBattleNext"></p>
+      </div>
       <div class="dialogActions" id="pairResultActions" hidden><button type="button" class="btn ghost" id="pairLessonReview">수업 결과 카드</button><button type="button" class="btn primary" id="pairDownload">결과 그림 저장</button><button type="button" class="btn ghost" id="pairNextGroup">다음 모둠 시작</button></div>
       <p id="pairDownloadStatus" role="status"></p>
       <div id="pairReflection" hidden><h3>마지막 조준 발사</h3><ul><li id="pairShot1"></li><li id="pairShot2"></li></ul>
@@ -218,7 +231,7 @@
       <p>어디에 떨어질 거라고 생각했나요? 실제로는 어디에 떨어졌나요?</p>
       <div id="pairUnfired" hidden><p id="pairUnfiredText"></p><button type="button" class="btn ghost" id="pairPracticeTry">한 발 연습하기</button></div>
       </div>
-      <div class="dialogActions"><button type="button" class="btn ghost" id="resultHome">시작 화면</button><button type="button" class="btn ghost" id="resultReview" hidden>내 두 발 다시 보기</button><button type="button" class="btn ghost" id="resultPractice" hidden>새로 비교하기</button><button type="button" class="btn primary" id="rematch">같은 설정으로 다시 대전</button></div>
+      <div class="dialogActions"><button type="button" class="btn ghost" id="resultHome">시작 화면</button><button type="button" class="btn ghost" id="resultReview" hidden>30°·60° 연습 결과</button><button type="button" class="btn ghost" id="resultPractice" hidden>새로 비교하기</button><button type="button" class="btn primary" id="rematch">같은 설정으로 다시 대전</button></div>
     </section>
   </div>
 </div>
@@ -273,6 +286,14 @@
     <button class="btn primary" value="aim" autofocus>계속 조준하기</button>
   </form>
 </dialog>
+<dialog id="soloReplaceDialog" class="gameDialog" aria-labelledby="soloReplaceTitle" aria-describedby="soloReplaceBody">
+  <div class="dialogHead"><h2 id="soloReplaceTitle">이어할 연습이 있어요</h2><form method="dialog"><button class="btn ghost" value="cancel">닫기</button></form></div>
+  <p id="soloReplaceBody"></p>
+  <form method="dialog" class="dialogActions">
+    <button class="btn ghost" value="replace">새 연습 시작</button>
+    <button class="btn primary" value="resume" autofocus>60° 이어하기</button>
+  </form>
+</dialog>
 <dialog id="practiceResult" class="gameDialog" aria-labelledby="practiceResultTitle">
   <div class="dialogHead"><h2 id="practiceResultTitle">탄도 비교 결과</h2><button type="button" class="btn ghost" id="practiceResultClose">닫기</button></div>
   <div id="practiceResultScroll">
@@ -301,7 +322,11 @@
     </section>
   </div>
   <div id="practiceResultFooter">
-    <div class="dialogActions"><button type="button" class="btn ghost" id="practiceDownload">결과 그림 저장</button><button type="button" class="btn primary" id="cardNextGroup" hidden>다음 모둠 시작</button><button type="button" class="btn ghost" id="resultPair" hidden>같은 기기에서 둘이 대전</button><button type="button" class="btn primary" id="resultSoloBattle" hidden>컴퓨터와 짧게 대전</button><button type="button" class="btn ghost" id="resultRetryComparison" hidden>새로 비교하기</button><button type="button" class="btn ghost" id="resultFinishLesson" hidden>여기서 마치기</button><button type="button" class="btn primary" id="practiceResultReturnCard" hidden>이 모둠 결과로 돌아가기</button></div>
+    <div class="dialogActions">
+      <button type="button" class="btn primary" id="cardNextGroup" hidden>다음 모둠 시작</button><button type="button" class="btn ghost" id="resultPair" hidden>같은 기기에서 둘이 대전</button><button type="button" class="btn primary" id="resultSoloBattle" hidden>컴퓨터와 짧게 대전</button><button type="button" class="btn primary" id="practiceResultReturnCard" hidden>이 모둠 결과로 돌아가기</button>
+      <button type="button" class="btn ghost" id="soloResultMore" aria-expanded="false" aria-controls="practiceExtraActions">더 보기</button>
+      <div id="practiceExtraActions"><button type="button" class="btn ghost" id="practiceDownload">결과 그림 저장</button><button type="button" class="btn ghost" id="resultRetryComparison" hidden>새로 비교하기</button><button type="button" class="btn ghost" id="resultFinishLesson" hidden>여기서 마치기</button></div>
+    </div>
     <p id="practiceDownloadStatus" role="status"></p>
   </div>
 </dialog>

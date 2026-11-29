@@ -7,6 +7,7 @@ function battlePhase(){
   if(pairNeedsReady)return {id:'pairReady',text:(activeTeam+1)+'P 준비 대기',timer:String(turnSec)};
   if(firstBattleNeedsReady)return {id:'firstReady',text:'준비하고 시작해요',timer:String(turnSec)};
   if(firstBattleTimeUp)return {id:'firstTimeUp',text:'시간이 끝났어요',timer:'0'};
+  if(firstBattleReleaseUntil)return {id:'charge',text:'시간 끝 · 발사를 떼어요',timer:'0'};
   if(practice)return {id:'practice',text:practice.complete?'탄도 비교':practice.prediction?'발사 진행 중':'시간 제한 없음',timer:'∞'};
   if(wormIntro)return {id:'intro',text:wormIntro.overview?'양 팀 전체 위치':'전장 둘러보기 · '+(wormIntro.index+1)+' / '+wormIntro.worms.length,timer:(2-wormIntro.elapsed).toFixed(1)};
   if(turnEnding)return {id:'handoff',text:'다음 팀으로 교대',timer:'↔'};
@@ -91,7 +92,7 @@ function setHUDFlag(node,key,on){if(node[key]!==on)node[key]=on}
 
 function turnCue(phase){
   if(practice&&phase.id==='practice')return practice.complete?'두 발을 비교해요':practice.prediction?'포탄이 날아가는 중':'시간 제한 없이 연습';
-  if(phase.id==='charge')return '힘이 차고 있어요';
+  if(phase.id==='charge')return firstBattleReleaseUntil?phase.text:'힘이 차고 있어요';
   if(phase.id==='aim')return mode==='cpu'&&!isCPU()&&turnNo>1?'다시 내 차례':playerTurnLabel();
   if(phase.id==='handoff')return beginnerBattle?(isCPU()?'곧 결과를 볼 수 있어요':'컴퓨터 차례로 넘어가요'):'다음 차례로 넘어가요';
   if(phase.id==='resolve'&&beginnerBattle&&isCPU()&&phase.text!=='공격 진행 중')return '컴퓨터 발사 끝 · 결과 대기';
@@ -107,6 +108,7 @@ function windText(){
 }
 function sessionSaveText(detail=false){
   if(practice?.firstPlay){
+    if(practice.saveConflict)return detail?'이 브라우저에서 다른 연습이 저장됐어요. 이번 첫 발은 이 화면에서 이어갈 수 있어요.':'이번 첫 발은 이 화면에서 이어하기';
     const draft=soloPlay.draft?.id===practice.soloId;
     const completed=soloPlay.completed?.id===practice.soloId;
     if((draft||completed)&&!soloPlayStored)return detail?'이번 창에서 이어 볼 수 있어요.':'이번 창에서 이어하기';
@@ -159,6 +161,7 @@ function updateWeaponHUD(canChoose){
 }
 
 function fireActionLabel(){
+  if(soloPowerIsFixed())return '60° 발사';
   if(targetWeapons.includes(selected))return targetMode?'목표 선택 중':'목표 고르기';
   if(selected==='rope')return rope?'줄 놓기':'줄 걸기';
   if(selected==='jetpack')return jetpack?'비행 끝내기':'비행하기';
@@ -232,13 +235,18 @@ function updateHUD(){
   const percent=Math.round(shotPower()*100),width=percent+'%',usesPower=!['rope','homing'].includes(selected);
   const hideAngle=readingLessonAngle()&&!practice.angleRevealed;
   if(hud.root.classList.contains('readingAngle')!==hideAngle)hud.root.classList.toggle('readingAngle',hideAngle);
+  const guideBattlePower=beginnerBattle&&aimPhase&&canFireCurrent();
+  const lastPower=guideBattlePower?firstBattleSetup?.power:null;
+  let powerReadout=usesPower?' · 힘 '+(selected==='shotgun'&&shotgunRemain===1?100:percent)+'%':'';
+  if(Number.isFinite(lastPower)){
+    powerReadout=' · '+(firstBattleSetup.fromPractice?'연습 힘 ':'지난 힘 ')+lastPower+'% · 이번 힘 '+percent+'%';
+  }
   setHUDText(hud.angle,practice?.firstStep==='angle'?'각도를 골라요':hideAngle?'힘 '+percent+'% 고정':
-    '각도 '+angle+'°'+(usesPower?' · 힘 '+(selected==='shotgun'&&shotgunRemain===1?100:percent)+'%':'')+(soloPowerIsFixed()?' 고정':''));
+    '각도 '+angle+'°'+powerReadout+(soloPowerIsFixed()?' 고정':''));
   const action=fireActionLabel();
   setHUDText(hud.fireText,charging?width:action);
   setHUDAttribute(hud.fireText.parentElement,'aria-label',action);
   if(charging&&ui.power.style.width!==width)ui.power.style.width=width;
-  const guideBattlePower=beginnerBattle&&aimPhase&&canFireCurrent();
   const referencePower=guideBattlePower&&firstBattleAtStart();
   const guidePracticePower=!!(practice?.duelPractice||
     (practice?.firstPlay&&practice.firstStep==='fire'&&!practice.previous))&&canFireCurrent();
@@ -251,7 +259,7 @@ function updateHUD(){
     if(fill.style.width!==width)fill.style.width=width;
   }
   if(guideBattlePower){
-    const coach=referencePower
+    const coach=firstBattleReleaseUntil?'지금 떼어요':referencePower
       ?(charging&&percent>=FIRST_BATTLE_TARGET_POWER?'지금 떼어요':charging?'35%쯤에 떼기':'35% 참고')
       :'떨어질 곳 보기';
     setHUDText(hud.coach,coach);
@@ -268,6 +276,8 @@ function nextPracticeAngle(angle){return angle===60?30:60}
 
 function updatePracticeHUD(angle){
   const guided=!!practice.lesson,second=!!practice.previous,duel=!!practice.duelPractice;
+  setHUDFlag(document.getElementById('soloFlightLegend'),'hidden',!soloPowerIsFixed()||!canShowAimGuide());
+  setHUDFlag(timeoutPracticeReturn,'hidden',!duel||paused||(!!practice.prediction&&!practice.complete));
   let text;
   if(practice.complete){
     const {angle,power,end}=practice.prediction;
@@ -278,11 +288,12 @@ function updatePracticeHUD(angle){
       text=second?'두 발의 높이와 가로 거리를 비교해요.':'첫 발 · '+angle+'° · 힘 '+power+'%. '+
         (power===12?'짧게 누르면 12%예요. 더 멀리 보내려면 힘 숫자가 오를 때까지 눌러요.':'다시 쏘거나 60°를 준비해요.');
     }
-    else if(duel)text=angle+'° · 힘 '+power+'%. 다시 연습하거나 컴퓨터 대전에 도전해요.';
+    else if(duel)text=angle+'° · 힘 '+power+'%. 떨어진 곳과 표적을 비교해요.';
     else text=angle+'° · 힘 '+power+'% · '+text;
     setHUDText(hud.practiceCompare,practice.firstPlay?'같은 힘으로 60° 준비':'같은 힘으로 '+nextPracticeAngle(angle)+'° 쏘기');
   }else if(practice.firstPlay)text=firstPracticePrompt();
   else if(practice.prediction)text='실제 포탄이 날아가는 모습을 보세요.';
+  else if(duel)text='연습 표적을 향해 힘을 모아 떼어요.';
   else if(guided)text=second?'2/2 · 60° · 힘 35% 고정 · 발사 버튼을 눌러 보세요.':
     '1/2 · 힘 35% 고정 · 0° 수평선에서 조준선까지 몇 도인지 짐작해 봐요.';
   else if(practice.lockedPower!==null)text='힘 '+Math.round(practice.lockedPower*100)+'% 고정 · 발사해 두 탄도를 비교해 보세요.';
@@ -310,8 +321,7 @@ function updatePracticeHUD(angle){
     setHUDFlag(document.getElementById('practicePair'),'hidden',!guided||!second);
     setHUDFlag(document.getElementById('practiceReturnCard'),'hidden',!practice.returnCardId);
     const soloBattle=document.getElementById('practiceSoloBattle');
-    setHUDFlag(soloBattle,'hidden',!duel&&(!second||!guided||!!practice.lesson?.shared));
-    setHUDText(soloBattle,duel?'컴퓨터 대전 다시 시작':'컴퓨터와 짧게 대전');
+    setHUDFlag(soloBattle,'hidden',!second||!guided||!!practice.lesson?.shared);
   }
 }
 function retryPractice(samePower){
@@ -323,13 +333,14 @@ function retryPractice(samePower){
     return;
   }
   if(practice.firstPlay&&!samePower){
-    startGame({training:true,firstPlay:true,firstStep:'fire',startingAngle:30,retryShot:previous,soloId:practice.soloId});
+    startGame({training:true,firstPlay:true,firstStep:'fire',startingAngle:30,retryShot:previous,
+      soloId:practice.soloId,replaceDraftId:practice.replaceDraftId});
     return;
   }
   startGame({
     training:true,previous,
     lesson:practice.lesson,
-    firstPlay:practice.firstPlay,firstStep:practice.firstPlay?'angle':null,soloId:practice.soloId,
+    firstPlay:practice.firstPlay,firstStep:practice.firstPlay?'fire':null,soloId:practice.soloId,
     returnCardId:practice.returnCardId,
     lockedPower:samePower?previous.prediction.powerValue:null,
     startingAngle:samePower?nextPracticeAngle(previous.prediction.angle):null
@@ -362,14 +373,15 @@ function finishPractice(){
   document.getElementById('practiceActions').hidden=false;
   updatePracticeHUD(Math.round(-aim));
   fitPracticeView();
-  const next=practice.duelPractice?document.getElementById('practiceSoloBattle'):hud.practiceCompare.hidden?document.getElementById('practiceLarge'):hud.practiceCompare;
+  const next=practice.duelPractice?timeoutPracticeReturn:hud.practiceCompare.hidden?document.getElementById('practiceLarge'):hud.practiceCompare;
   next.focus();
   if(practice.firstPlay&&practice.previous)showPracticeResult();
 }
 function fitPracticeView(){
   const points=practice.showPrevious?[...practice.path,...practice.previous.path]:practice.path;
-  const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x));
-  const minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
+  const bounds=practice.duelPractice?[...points,teams[1].worms[0]]:points;
+  const minX=Math.min(...bounds.map(p=>p.x)),maxX=Math.max(...bounds.map(p=>p.x));
+  const minY=Math.min(...bounds.map(p=>p.y)),maxY=Math.max(...bounds.map(p=>p.y));
   const panel=document.getElementById('practicePanel').getBoundingClientRect();
   const field=canvas.getBoundingClientRect();
   const top=78,bottom=Math.max(top+32,panel.top-field.top-13);

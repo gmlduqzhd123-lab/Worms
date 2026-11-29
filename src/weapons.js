@@ -25,7 +25,7 @@ function cancelTargetSelection(){
   finishTarget();updateHUD();canvas.focus({preventScroll:true});
 }
 function fireStart(){
-  if(!canFireCurrent())return;
+  if(firstBattleReleaseUntil||!canFireCurrent())return;
   const w=current();
   if(selected==='rope'){toggleRope();return}
   if(selected==='jetpack'){toggleJetpack();return}
@@ -47,7 +47,7 @@ function fireEnd(){
   if(!charging||paused||gameOver||turnLocked||retreatUntil>gameNow)return;
   const pwr=shotPower(),w=current();
   if(practice&&w)capturePracticeShot(getShotPreview()||traceShot(w,selected,pwr,aim,facing),pwr);
-  charging=false;ui.powerBox.classList.remove('show');if(!w)return;
+  charging=false;firstBattleReleaseUntil=0;ui.powerBox.classList.remove('show');if(!w)return;
   if(selected==='shotgun'){shotgunRemain=2;shootShotgun(w,pwr);return}
   if(!hasAmmo(selected)){toast('탄약이 없습니다');return}
   if(['banana','sacred','cluster','mortar'].includes(selected))spend(selected);
@@ -79,7 +79,7 @@ function spawnBallistic(type,w,pwr,ang,face,target=null){
   if(report)shot.pairReport=report;
   if(beginnerBattle&&w.team===0){
     const opponent=nearestEnemy(w);
-    firstBattleShot={angle:Math.round(-ang),power:Math.round(pwr*100),face,opponent,
+    firstBattleShot={angle:Math.round(-ang),power:Math.round(pwr*100),face,opponent,origin:{x:w.x,y:w.y},
       towardTarget:!!opponent&&(opponent.x-w.x)*face>0,event:null,offset:0,damage:0};
     shot.firstBattleReport=firstBattleShot;
   }
@@ -233,6 +233,8 @@ function projectileStep(p,dt){
   const firstReport=p.firstBattleReport,opponent=firstReport?.opponent,hpBefore=opponent?.hp;
   if(firstReport){
     firstReport.event=event;
+    firstReport.impact={x:p.x,y:p.y};
+    firstReport.targetAtImpact=opponent?{x:opponent.x,y:opponent.y}:null;
     firstReport.offset=opponent?(p.x-opponent.x)*firstReport.face:0;
   }
   if(event==='water'){playSFX('splash');burst(p.x,waterY,'#9eeeff',12);return true}

@@ -13,6 +13,7 @@ const observationInput=document.getElementById('practiceObservation');
 const observationGroup=document.getElementById('practiceObservationGroup');
 const soloObservationToggle=document.getElementById('soloObservationToggle');
 const practiceResultScroll=document.getElementById('practiceResultScroll');
+const soloResultMore=document.getElementById('soloResultMore');
 const previousTrack={color:'#e3bbff',dash:[5,6],shape:'diamond'};
 const currentTrack={color:'#72e4ff',dash:[],shape:'circle'};
 let openSharedLesson=false;
@@ -353,16 +354,37 @@ function drawResultFigure(surface,rows,note=null,pairReport=null){
     if(pairReport.map)drawPairReferenceMap(pen,30,y,900,132,pairReport.map.field,pairReport.map.marks);
   }
 }
+function setSoloResultMenu(expanded){
+  practiceResult.classList.toggle('showSoloResultActions',expanded);
+  soloResultMore.setAttribute('aria-expanded',String(expanded));
+  soloResultMore.textContent=expanded?'접기':'더 보기';
+}
+function updateSoloResultViewport(){
+  if(!practiceResult.open||!practiceResult.classList.contains('soloComparison'))return;
+  const width=window.visualViewport?.width??innerWidth,height=window.visualViewport?.height??innerHeight;
+  const editing=document.activeElement===observationInput;
+  practiceResult.classList.toggle('compactSoloResult',width<=620&&height<=390);
+  practiceResult.classList.toggle('editingSoloResult',editing&&height<=280);
+  if(!editing)return;
+  const area=practiceResultScroll.getBoundingClientRect();
+  const labelAndInput=observationGroup.getBoundingClientRect();
+  const field=labelAndInput.height+4<area.height?labelAndInput:observationInput.getBoundingClientRect();
+  if(field.bottom>area.bottom-2)practiceResultScroll.scrollTop+=Math.ceil(field.bottom-area.bottom)+2;
+  else if(field.top<area.top+2)practiceResultScroll.scrollTop-=Math.ceil(area.top-field.top)+2;
+}
 function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false,reviewingPrevious=false}={}){
   if(!result?.complete)return;
   shownResult=result;shownClassCard=classCard;
   const pairReport=classCard?.report;
-  document.getElementById('practiceResultTitle').textContent=pairReport?'수업 결과 카드':reviewingPrevious?'이전 두 발의 비교':'포탄이 날아간 길';
   document.getElementById('practiceDownloadStatus').textContent=unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
   practiceResultScroll.scrollTop=0;
   const rows=trajectoryRows(result),summary=document.getElementById('trajectoryDetails');
   const soloComparison=!!result.firstPlay&&rows.length===2;
+  document.getElementById('practiceResultTitle').textContent=pairReport?'수업 결과 카드':
+    soloComparison?(reviewingPrevious?'이전 30°·60° 연습 결과':'30°·60° 연습 결과'):'포탄이 날아간 길';
   practiceResult.classList.toggle('soloComparison',soloComparison);
+  practiceResult.classList.remove('compactSoloResult','editingSoloResult');
+  setSoloResultMenu(false);
   const condition=document.getElementById('practiceCondition');
   document.getElementById('practiceConditionBar').hidden=!quickReview&&!soloComparison;
   if(soloComparison)condition.textContent='같은 위치 · 힘 '+rows[0].power+'% 고정 · 바람 없음';
@@ -417,6 +439,7 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null,so
   observationInput.value=result.observation;
   openGameDialog(practiceResult);
   practiceResultScroll.scrollTop=0;
+  updateSoloResultViewport();
 }
 
 document.getElementById('lessonStart').addEventListener('click',()=>openLessonIntro());
@@ -497,11 +520,16 @@ document.getElementById('resultSoloBattle').addEventListener('click',()=>{
   afterPracticeResult=()=>startFirstBattle(compared);
   practiceResult.close();
 });
-for(const [id,action] of [['resultRetryComparison',()=>startFirstPlay(false)],['resultFinishLesson',returnToStart]]){
-  document.getElementById(id).addEventListener('click',()=>{
-    afterPracticeResult=action;practiceResult.close();
-  });
-}
+document.getElementById('resultRetryComparison').addEventListener('click',()=>{
+  const result=shownResult;
+  afterPracticeResult=()=>requestFreshSoloPlay({guide:false,
+    onCancel:()=>showPracticeResult(result,{soloReview:result!==practice})});
+  practiceResult.close();
+});
+document.getElementById('resultFinishLesson').addEventListener('click',()=>{
+  afterPracticeResult=returnToStart;
+  practiceResult.close();
+});
 document.getElementById('classCardTurnDetails').addEventListener('toggle',event=>{
   if(event.currentTarget.open)event.currentTarget.scrollIntoView({block:'start'});
 });
@@ -544,13 +572,17 @@ soloObservationToggle.addEventListener('click',()=>{
   if(expanded){
     soloObservationToggle.textContent='관찰 문장 접기';
     observationInput.focus({preventScroll:true});
-    observationInput.scrollIntoView({block:'nearest'});
   }else{
     soloObservationToggle.textContent=shownResult.observation?'내가 발견한 점 보기':'내가 발견한 점 쓰기';
     practiceResultScroll.scrollTop=0;
     soloObservationToggle.focus({preventScroll:true});
   }
 });
+soloResultMore.addEventListener('click',()=>setSoloResultMenu(soloResultMore.getAttribute('aria-expanded')!=='true'));
+observationInput.addEventListener('focus',updateSoloResultViewport);
+observationInput.addEventListener('blur',()=>requestAnimationFrame(updateSoloResultViewport));
+addEventListener('resize',updateSoloResultViewport);
+window.visualViewport?.addEventListener('resize',updateSoloResultViewport);
 observationInput.addEventListener('input',()=>{
   if(!shownResult)return;
   shownResult.observation=observationInput.value;

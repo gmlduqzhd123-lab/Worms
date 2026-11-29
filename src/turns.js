@@ -44,12 +44,12 @@ function canPlayerAct(){
   return started&&!paused&&!gameOver&&!wormIntro&&!pairNeedsReady&&!firstBattleNeedsReady&&!firstBattleTimeUp&&!orientationBlocked&&!turnEnding&&!isCPU()&&!!current()?.alive;
 }
 function canMoveCurrent(){
-  if((practice&&practice.firstStep!=='move')||!canPlayerAct()||walkers.length)return false;
+  if((practice&&practice.firstStep!=='move')||firstBattleReleaseUntil||!canPlayerAct()||walkers.length)return false;
   return deploymentRetreatActive()||(!turnLocked&&!projectiles.length);
 }
 function canJumpCurrent(){return !practice&&canMoveCurrent()&&!rope&&!jetpack}
 function canAimCurrent(){return canPlayerAct()&&!turnLocked&&!projectiles.length&&!walkers.length&&retreatUntil<=gameNow}
-function canEndCurrentTurn(){return !practice&&canAimCurrent()&&!charging}
+function canEndCurrentTurn(){return !practice&&canAimCurrent()&&!charging&&!firstBattleReleaseUntil}
 function requestPlayerEndTurn(){
   if(!canEndCurrentTurn())return;
   if(!(pairedLessonBattle?pairTurnFired:turnUsedWeapon))openPairSkipWarning();
@@ -57,15 +57,16 @@ function requestPlayerEndTurn(){
 }
 
 function startGame({training=false,previous=null,retryShot=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,
-  pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,soloId=null,
-  beginnerBattle:shortBattle=false,battleComparison=null,battleSetup=null,duelPractice=null}={}){
+  pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,soloId=null,replaceDraftId=null,
+  beginnerBattle:shortBattle=false,battleComparison=null,battleSetup=null,battleField=null,duelPractice=null}={}){
   const referenceShot=retryShot??previous;
-  const fieldHeight=training?(referenceShot?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null;
+  const shortField=duelPractice?.field??battleField;
+  const fieldHeight=shortField?.height??(training?(referenceShot?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null);
   if(firstPlay&&!soloId)soloId=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   practice=training?{fieldHeight,previous,lesson,returnCardId,observation:'',showPrevious:!!previous,lockedPower,
-    firstPlay,firstStep,soloId,duelPractice,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
+    firstPlay,firstStep,soloId,replaceDraftId,duelPractice,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
   beginnerBattle=shortBattle;firstBattleNeedsReady=false;turnUsedWeapon=false;
-  firstBattleTimeUp=false;firstBattleRetried=false;firstBattleSkipReason='';firstBattleShot=null;
+  firstBattleTimeUp=false;firstBattleRetried=false;firstBattleSkipReason='';firstBattleShot=null;firstBattleReleaseUntil=0;
   firstBattleComparison=shortBattle?battleComparison:null;
   firstBattleSetup=shortBattle?battleSetup:null;
   pairedLessonBattle=pairPractice;
@@ -104,15 +105,20 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   else{
     buildWorld(pairPractice?2.5:+document.getElementById('mapSize').value,fieldHeight,
       lesson||pairPractice||shortBattle||firstPlay||duelPractice?'coast':document.getElementById('mapTheme').value,
-      shortBattle?'shortBattle':firstPlay?'firstPlay':null);
-    if(training){
+      shortBattle||duelPractice?'shortBattle':firstPlay?'firstPlay':null);
+    if(shortBattle||duelPractice){
+      teams.forEach((team,i)=>{
+        const position=shortField?.bots[i];
+        const bot=createWorm(i,0,position?.x??FIRST_BATTLE_SPAWNS[i]);
+        if(position)Object.assign(bot,position);
+        if(duelPractice)bot.name=i===0?'연습봇':'연습 표적';
+        team.worms=[bot];
+      });
+    }else if(training){
       const startX=firstPlay?(referenceShot?.origin.x??WW/2):650;
       const bot=createWorm(0,0,startX);
       bot.name='연습봇';bot.y=Math.round(WH*.7)-bot.r+.2;
       teams[0].worms=[bot];teams[1].worms=[];
-    }else if(shortBattle){
-      // The first opponents face each other across the landing distance of a 35% shot.
-      teams.forEach((team,i)=>{team.worms=[createWorm(i,0,FIRST_BATTLE_SPAWNS[i])]});
     }else{placeWorms(pairPractice?2:undefined);seedMines(initialMineCount)}
   }
   if(pairPractice)pairMapField=restoredPair?.checkpoint.mapField??capturePairMapField();
@@ -122,14 +128,15 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   document.getElementById('pauseBtn').textContent='⏸ 일시정지';
   selected='bazooka';ui.overlay.style.display='none';turnLeft=turnSec;turnStart=gameNow;ensureAudio();
   if(training){
-    beginTurn();
+    beginTurn(shortField?.facing);
     if(firstPlay&&retryShot)facing=retryShot.prediction.face;
     aim=-(startingAngle??30);updateHUD();
+    if(duelPractice){initialBattleView=true;fitBattleView()}
     canvas.focus();last=performance.now()
   }else if(restoredPair)resumePairTurn(restoredPair.checkpoint);
   else if(pairPractice||shortBattle){
     if(pairPractice)clearPairCheckpoint();
-    last=performance.now();beginTurn();
+    last=performance.now();beginTurn(shortField?.facing);
   }else beginWormIntro();
   syncMobileOrientation();
 }
@@ -152,7 +159,7 @@ function completeWormIntro(){
   if(!wormIntro)return;wormIntro=null;last=performance.now();physicsAccumulator=0;clearInput();document.getElementById('wormIntro').hidden=true;document.getElementById('ui').classList.remove('introducing');beginTurn();
 }
 
-function beginTurn(){
+function beginTurn(startingFace=null){
   if(gameOver)return;if(!practice&&(!living(0).length||!living(1).length)){finishGame();return}
   deploymentRetreatUntil=0;previewFit=false;shotPreviewCache=null;pairNeedsReady=pairedLessonBattle;pairPlannedAngle=null;pairPrediction=null;pairTurnFired=false;
   if(injuryZoom!==null)cameraZoom=injuryZoom;injuryZoom=null;injuredWorms=[];shotFocus=null;cpuWalk=null;cpuStatus='';turnNo++;
@@ -162,6 +169,7 @@ function beginTurn(){
   ui.targetTip.style.display='none';turnLeft=turnSec;turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
   aim=beginnerBattle?-(firstBattleNeedsReady&&firstBattleSetup?.angle===60?60:30):-45;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
+  if(startingFace!==null)facing=startingFace;
   if(practice?.firstPlay&&practice.previous)facing=practice.previous.prediction.face;
   turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;
   if(overview){overview=false;cameraZoom=1}
@@ -170,7 +178,10 @@ function beginTurn(){
   updateHUD();
   initialBattleView=!practice&&turnNo===1;if(initialBattleView)fitBattleView();
   if(pairNeedsReady){savePairCheckpoint();updateHUD();renderPairReadyMap();document.getElementById('pairReadyAction').focus()}
-  if(firstBattleNeedsReady)document.getElementById('firstBattleGo').focus({preventScroll:true});
+  if(firstBattleNeedsReady){
+    renderFirstBattleReady();
+    document.getElementById('firstBattleGo').focus({preventScroll:true});
+  }
   if(isCPU())scheduleAI()
 }
 function startPairedTurn(){
@@ -194,7 +205,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 
 function returnToStart(){
   practice=null;
-  beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;
+  beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
   firstBattleComparison=null;firstBattleSetup=null;
   pairedLessonBattle=false;
   pairNeedsReady=false;
@@ -250,12 +261,17 @@ function finishGame(){
     document.getElementById('firstBattleFeedback').hidden=!beginnerBattle;
     document.getElementById('resultPractice').hidden=!beginnerBattle;
     document.getElementById('resultReview').hidden=!beginnerBattle||!firstBattleComparison?.previous;
+    const rematch=document.getElementById('rematch');
+    rematch.textContent=beginnerBattle
+      ?(firstBattleShot||firstBattleSetup?'같은 각도로 다시 대전':'다시 짧게 대전')
+      :'같은 설정으로 다시 대전';
     if(beginnerBattle){
       document.getElementById('matchSummary').hidden=true;
       firstResult.textContent='남은 체력 · 나 '+teamHP(0)+' / 컴퓨터 '+teamHP(1);
       const [shot,next]=firstBattleFeedback();
       document.getElementById('firstBattleShotResult').textContent=shot;
       document.getElementById('firstBattleNext').textContent=next;
+      renderFirstBattleImpact();
     }
     if(pairedLessonBattle){
       pairResult.textContent='짝 대전 · 남은 체력으로 결과를 정했어요.';
