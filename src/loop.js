@@ -15,7 +15,7 @@ function update(dt,ts){
     }
   }
   if(retreatUntil>0&&ts>=retreatUntil){retreatUntil=0;nextTurn(0)}
-  if(!practice?.lesson&&!practice?.firstPlay&&!beginnerBattle&&canAimCurrent()&&!keys.Shift){aim=Math.round(aim);if(keys.ArrowUp)aim=clamp(aim-1,-90,13);if(keys.ArrowDown)aim=clamp(aim+1,-90,13)}
+  if(!practice?.lesson&&!usesSimpleAngles()&&canAimCurrent()&&!keys.Shift){aim=Math.round(aim);if(keys.ArrowUp)aim=clamp(aim-1,-90,13);if(keys.ArrowDown)aim=clamp(aim+1,-90,13)}
   if(keys.z&&!isCPU())panCamera(-6,0)
   if(keys.x&&!isCPU())panCamera(6,0)
 

@@ -19,7 +19,7 @@ let pauseIntent=false,orientationBlocked=false,wormIntro=null,initialBattleView=
 let practice=null,firstChargeStarted=false;
 let beginnerBattle=false,firstBattleNeedsReady=false,turnUsedWeapon=false;
 let firstBattleTimeUp=false,firstBattleRetried=false,firstBattleSkipReason='';
-let firstBattleShot=null,firstBattleComparison=null;
+let firstBattleShot=null,firstBattleComparison=null,firstBattleSetup=null;
 let pairedLessonBattle=false,pairNeedsReady=false,pairLastShots=[null,null];
 let pairTurnShots=[],pairHistoryStart=1,pairMapField=null;
 let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=false;
@@ -85,6 +85,6 @@ function dist(a,b,c,d){return Math.hypot(c-a,d-b)}
 function screenX(x){return x-camera.x}
 function screenY(y){return y-camera.y}
 function setAimElevation(degrees){if(practice?.lesson||!canShowAimGuide()||!Number.isFinite(degrees))return false;aim=-clamp(Math.round(degrees),-13,90);updateHUD();return true}
-function nudgeAim(degrees){if(practice?.firstPlay||beginnerBattle)return false;return setAimElevation(Math.round(-aim)+degrees)}
+function nudgeAim(degrees){if(usesSimpleAngles())return false;return setAimElevation(Math.round(-aim)+degrees)}
 function viewportPoint(sx,sy){const r=canvas.getBoundingClientRect();return{x:sx-r.left,y:sy-r.top}}
 function worldFromScreen(sx,sy){const p=viewportPoint(sx,sy);return{x:p.x/cameraZoom+camera.x,y:p.y/cameraZoom+camera.y}}

@@ -98,8 +98,11 @@ document.getElementById('practiceCompare').addEventListener('click',()=>retryPra
 document.getElementById('practicePrevious').addEventListener('click',togglePreviousPractice);
 document.getElementById('practiceHome').addEventListener('click',returnToStart);
 document.getElementById('rematch').addEventListener('click',()=>{
+  const battleSetup=beginnerBattle&&firstBattleShot
+    ?{angle:firstBattleShot.angle,power:firstBattleShot.power}:firstBattleSetup;
   requestGameFullscreen();
-  startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,beginnerBattle,battleComparison:firstBattleComparison,selectedMode:mode});
+  startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,beginnerBattle,
+    battleComparison:firstBattleComparison,battleSetup,selectedMode:mode});
 });
 document.getElementById('resultHome').addEventListener('click',returnToStart);
 document.getElementById('quitBtn').addEventListener('click',()=>{

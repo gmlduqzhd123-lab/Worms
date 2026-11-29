@@ -369,7 +369,9 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 #lessonReplaceActivity{margin-top:8px;padding:6px 8px;border:1px solid #ad9b73;border-radius:8px}
 #lessonReplaceActivity p{margin:0 0 5px;color:#ffe49b;font-size:13px}
 #lessonReplacementStatus:empty{display:none}
-#practiceCondition{margin:2px 0 6px;color:#ffe49b;font-size:13px;font-weight:700}
+#practiceConditionBar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;margin:0 0 6px}
+#practiceCondition{margin:0;color:#ffe49b;font-size:13px;font-weight:700}
+#soloObservationToggle{min-height:36px;padding:4px 9px;font-size:12px}
 #lessonReadAngle{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:5px;font-size:12px}
 #lessonRevealAngle{min-height:32px;padding:4px 9px;pointer-events:auto}
 #ui.readingAngle #angleControls :is(#aimMinus,#aimPreset,#aimPlus){display:none}
@@ -413,15 +415,16 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 .homePlay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .homePlay .btn{display:grid;gap:4px;align-content:center;min-width:0;width:100%;min-height:64px;
   padding:10px 14px;text-align:left;line-height:1.25;border:1px solid #7393ab}
-.homePlay #firstPlay{grid-column:1/-1;border-color:#ffde85}
-.homePlay #firstPlay strong{font-size:19px}
+.soloStartActions{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.soloStartActions:has(#homeSoloResume:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}
+.soloStartActions .btn.primary{border-color:#ffde85}
+.homePlay :is(#firstPlay,#homeSoloResume) strong{font-size:19px}
 .homePlay small{font-size:12px;font-weight:600;word-break:keep-all}
 #homeSupport,#portraitHelp{border:1px solid #557789;border-radius:10px;padding:0 12px;background:#09223280}
 #homeSupport>summary,#portraitHelp>summary{padding:10px 0;cursor:pointer;color:#ffe08a;font-weight:800}
 #homeSupport[open],#portraitHelp[open]{padding-bottom:10px}
 #homeSupport .homeExtras{margin-block:8px}
 #panel .homeExtras .btn{min-height:38px}
-#homeSoloResume{border:1px solid #e4c775;color:#ffe49b}
 #rotateNotice{touch-action:pan-y;overflow:auto}
 #portraitHelp{text-align:left}
 #portraitHelp ol{padding-left:24px;margin:4px 0;font-size:14px;line-height:1.6}
@@ -442,6 +445,7 @@ html[data-mobile="false"] #helpAccess{top:74px}
   border:1px solid #90adbc;border-radius:14px;background:#0b2438f5;z-index:4;pointer-events:auto}
 #firstBattleReady h2,#firstBattleTimeout h2{margin:0 0 5px;color:#ffe49b;font-size:18px}
 #firstBattleReady p,#firstBattleTimeout p,#matchGoal{margin:4px 0;font-size:13px;line-height:1.45}
+#firstBattleLastShot{color:#ffe49b;font-weight:750}
 #firstBattleGo{min-height:44px;margin-top:7px}
 #firstBattleTimeout .dialogActions{justify-content:center;flex-wrap:wrap}
 #firstBattleTimeout .btn{min-height:44px}
@@ -450,12 +454,12 @@ html[data-mobile="false"] #helpAccess{top:74px}
 #firstBattleFeedback p{margin:3px 0;font-size:13px;line-height:1.45}
 #firstBattleShotResult{color:#f6e2a5;font-weight:750}
 .firePad{position:relative}
-#firstBattleShotAlert{position:absolute;right:0;bottom:calc(100% + 6px);width:max-content;max-width:145px;
+#firstBattleShotAlert,#firstBattleAimHint{position:absolute;right:0;bottom:calc(100% + 6px);width:max-content;max-width:156px;
   margin:0;padding:5px 7px;border:1px solid #e4c775;border-radius:7px;background:#0b2438;color:#ffe49b;
-  font-size:11px;font-weight:750;text-align:center;pointer-events:none}
+  font-size:11px;font-weight:750;text-align:center;word-break:keep-all;pointer-events:none}
 #firstBattlePowerMeter{display:block;position:relative;width:calc(100% - 10px);height:6px;flex:none;border-radius:3px;background:#091824}
 #firstBattlePowerMeter>span{display:block;height:100%;background:#ffcf70;border-radius:3px}
-#firstBattlePowerMeter::after{content:'';position:absolute;top:-1px;bottom:-1px;left:var(--target-power);
+#firstBattlePowerMeter.referencePower::after{content:'';position:absolute;top:-1px;bottom:-1px;left:var(--target-power);
   border-left:2px solid #fff;filter:drop-shadow(0 0 1px #0b2033)}
 #battleHint,#targetTip{max-width:calc(100% - 24px);color:#ffe49b;text-align:center}
 #battleHint{position:absolute;top:165px;left:50%;transform:translateX(-50%);z-index:3;margin:0;
@@ -475,7 +479,8 @@ html[data-mobile="false"] #helpAccess{top:74px}
 #utilityControls #endTurnBtn{min-height:42px;padding-inline:10px;font-size:12px}
 #simpleAngles{display:flex;gap:4px}
 #simpleAngles .toolBtn{font-size:12px;min-height:38px;height:auto;padding-inline:8px}
-#skipFirstGuide{min-height:36px;margin-top:6px;padding-inline:8px;pointer-events:auto;font-size:12px}
+.firstAngle #simpleAngles button:enabled{border-color:#ffe49b;color:#ffe49b}
+:is(#skipFirstGuide,#practiceOpenSavedResult){min-height:36px;margin-top:6px;padding-inline:8px;pointer-events:auto;font-size:12px}
 #ui.firstPlay :is(#aimMinus,#aimPreset,#aimPlus,[data-act="aimup"],[data-act="aimdown"],#hint){display:none}
 #ui.firstPlay #practicePanel:not(:has(#practiceActions:not([hidden]))) #practiceStep{color:#f6fbff;font-size:14px}
 #ui.firstPlay #practiceActions #practiceLarge{background:#ffe49b;color:#153044}
@@ -521,22 +526,38 @@ html[data-mobile="true"][data-portrait="false"] #ui.firstMove #practicePanel{top
 html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{display:none}
 @media(max-height:370px){
   .homePlay .btn{min-height:49px;padding:6px 8px;gap:2px}
-  .homePlay #firstPlay strong{font-size:17px}
+  .homePlay :is(#firstPlay,#homeSoloResume) strong{font-size:17px}
   .homePlay small{font-size:11px}
   #panel .homeExtras .btn{min-height:34px}
+  html[data-mobile="true"][data-portrait="false"] #firstBattleAimHint{
+    top:calc(100% + 4px);bottom:auto;max-width:min(156px,28vw);line-height:1.25;
+  }
   html[data-mobile="true"][data-portrait="false"] #ui.firstPlay #practicePanel{padding:6px 10px}
   html[data-mobile="true"][data-portrait="false"] #ui.firstPlay #practiceStep{font-size:12px}
   #practiceResult.soloComparison{max-height:calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 10px);padding:7px 10px}
   #practiceResult.soloComparison>.dialogHead{padding-block:0;margin-bottom:3px}
   #practiceResult.soloComparison>.dialogHead h2{margin:4px 0;font-size:18px}
-  #practiceResult.soloComparison #practiceCondition{margin:0 0 4px;font-size:12px;line-height:1.25}
+  #practiceResult.soloComparison #practiceCondition{font-size:12px;line-height:1.25}
+  #practiceResult.soloComparison #practiceConditionBar{margin-bottom:4px}
+  #soloObservationToggle{min-height:32px}
   #practiceResult.soloComparison #lessonQuickSummary{padding:4px 7px;margin:0 0 5px}
   #practiceResult.soloComparison #lessonFinding{font-size:11px;line-height:1.25}
   #practiceResult.soloComparison #practiceResultFooter{padding-top:1px}
   #practiceResult.soloComparison #practiceResultFooter .dialogActions{margin-top:3px}
   #soloMeasurements{font-size:12px}
   #soloMeasurements :is(th,td){padding:1px 5px;line-height:1.25}
-  #practiceResult.soloComparison #trajectoryFigure{max-height:88px}
+  #practiceResult.soloComparison #trajectoryFigure{max-height:82px}
+}
+@media(max-width:640px) and (max-height:370px){
+  html[data-mobile="true"][data-portrait="false"] #ui.firstPlay:not(.practicing) #weaponDock{
+    left:max(8px,var(--safe-left));width:max-content;transform:none;
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.firstPlay:not(.practicing) #angleControls{
+    left:max(calc(50% - 112px),calc(max(8px,var(--safe-left)) + 150px));transform:none;
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.firstPlay:not(.practicing) #fieldViews .toolBtn{
+    min-height:32px;padding-inline:5px;font-size:10px;
+  }
 }
 @media(max-width:510px){
   html[data-mobile="true"][data-portrait="false"] #fieldViews{

@@ -56,18 +56,23 @@ function requestPlayerEndTurn(){
   else nextTurn(0);
 }
 
-function startGame({training=false,previous=null,retryShot=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,beginnerBattle:shortBattle=false,battleComparison=null}={}){
+function startGame({training=false,previous=null,retryShot=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,
+  pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,soloId=null,
+  beginnerBattle:shortBattle=false,battleComparison=null,battleSetup=null,duelPractice=null}={}){
   const referenceShot=retryShot??previous;
   const fieldHeight=training?(referenceShot?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null;
-  practice=training?{fieldHeight,previous,lesson,returnCardId,observation:'',showPrevious:!!previous,lockedPower,firstPlay,firstStep,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
+  if(firstPlay&&!soloId)soloId=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  practice=training?{fieldHeight,previous,lesson,returnCardId,observation:'',showPrevious:!!previous,lockedPower,
+    firstPlay,firstStep,soloId,duelPractice,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
   beginnerBattle=shortBattle;firstBattleNeedsReady=false;turnUsedWeapon=false;
   firstBattleTimeUp=false;firstBattleRetried=false;firstBattleSkipReason='';firstBattleShot=null;
   firstBattleComparison=shortBattle?battleComparison:null;
+  firstBattleSetup=shortBattle?battleSetup:null;
   pairedLessonBattle=pairPractice;
   pairTurnLimit=pairTurns===2?2:4;pairPlannedAngle=null;pairPrediction=null;pairNeedsReady=false;pairTurnFired=false;pairLastShots=[null,null];
   pairTurnShots=pairPractice?Array(pairTurnLimit).fill(null):[];pairHistoryStart=1;pairMapField=null;
   applyClassroomAudio(!!lesson?.shared||(pairPractice&&(!!classroomAudioBase||!!restoredPair?.checkpoint.classroom)));
-  setHUDText(document.getElementById('practiceTitle'),lesson?'각도 알아보기':firstPlay?'혼자 처음 해요':'한 발 연습');
+  setHUDText(document.getElementById('practiceTitle'),duelPractice?'대전 전 한 발 연습':lesson?'각도 알아보기':firstPlay?'혼자 처음 해요':'한 발 연습');
   document.getElementById('pairResult').hidden=true;
   document.getElementById('pairReflection').hidden=true;
   document.getElementById('pairResultActions').hidden=true;
@@ -98,7 +103,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   if(restoredPair)restorePairWorld(restoredPair.checkpoint,restoredPair.image);
   else{
     buildWorld(pairPractice?2.5:+document.getElementById('mapSize').value,fieldHeight,
-      lesson||pairPractice||shortBattle||firstPlay?'coast':document.getElementById('mapTheme').value,
+      lesson||pairPractice||shortBattle||firstPlay||duelPractice?'coast':document.getElementById('mapTheme').value,
       shortBattle?'shortBattle':firstPlay?'firstPlay':null);
     if(training){
       const startX=firstPlay?(referenceShot?.origin.x??WW/2):650;
@@ -107,7 +112,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
       teams[0].worms=[bot];teams[1].worms=[];
     }else if(shortBattle){
       // The first opponents face each other across the landing distance of a 35% shot.
-      teams.forEach((team,i)=>{team.worms=[createWorm(i,0,440+i*1375)]});
+      teams.forEach((team,i)=>{team.worms=[createWorm(i,0,FIRST_BATTLE_SPAWNS[i])]});
     }else{placeWorms(pairPractice?2:undefined);seedMines(initialMineCount)}
   }
   if(pairPractice)pairMapField=restoredPair?.checkpoint.mapField??capturePairMapField();
@@ -154,7 +159,8 @@ function beginTurn(){
   if(!practice){if(!sudden&&turnNo>=sdAt)startSuddenDeath();if(Math.random()<crateRate)spawnCrate()}
   turnWorm=null;turnEnding=false;attackCommitted=false;turnUsedWeapon=false;clearInput();turnLocked=false;charging=false;retreatUntil=0;targetMode=null;targetPoint=null;rope=null;jetpack=false;jetFuel=0;shotgunRemain=0;
   firstBattleNeedsReady=beginnerBattle&&turnNo===1;
-  ui.targetTip.style.display='none';turnLeft=turnSec;turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);aim=beginnerBattle?-30:-45;facing=activeTeam===0?1:-1;
+  ui.targetTip.style.display='none';turnLeft=turnSec;turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
+  aim=beginnerBattle?-(firstBattleNeedsReady&&firstBattleSetup?.angle===60?60:30):-45;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
   if(practice?.firstPlay&&practice.previous)facing=practice.previous.prediction.face;
   turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;
@@ -189,7 +195,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 function returnToStart(){
   practice=null;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;
-  firstBattleComparison=null;
+  firstBattleComparison=null;firstBattleSetup=null;
   pairedLessonBattle=false;
   pairNeedsReady=false;
   document.getElementById('ui').classList.remove('practicing','comparing','pairedBattle');

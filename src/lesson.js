@@ -10,6 +10,9 @@ const practiceResult=document.getElementById('practiceResult');
 const classCardArchive=document.getElementById('classCardArchive');
 const lessonBegin=document.getElementById('lessonBegin');
 const observationInput=document.getElementById('practiceObservation');
+const observationGroup=document.getElementById('practiceObservationGroup');
+const soloObservationToggle=document.getElementById('soloObservationToggle');
+const practiceResultScroll=document.getElementById('practiceResultScroll');
 const previousTrack={color:'#e3bbff',dash:[5,6],shape:'diamond'};
 const currentTrack={color:'#72e4ff',dash:[],shape:'circle'};
 let openSharedLesson=false;
@@ -350,18 +353,18 @@ function drawResultFigure(surface,rows,note=null,pairReport=null){
     if(pairReport.map)drawPairReferenceMap(pen,30,y,900,132,pairReport.map.field,pairReport.map.marks);
   }
 }
-function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false}={}){
+function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false,reviewingPrevious=false}={}){
   if(!result?.complete)return;
   shownResult=result;shownClassCard=classCard;
   const pairReport=classCard?.report;
-  document.getElementById('practiceResultTitle').textContent=pairReport?'수업 결과 카드':'포탄이 날아간 길';
+  document.getElementById('practiceResultTitle').textContent=pairReport?'수업 결과 카드':reviewingPrevious?'이전 두 발의 비교':'포탄이 날아간 길';
   document.getElementById('practiceDownloadStatus').textContent=unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
-  document.getElementById('practiceResultScroll').scrollTop=0;
+  practiceResultScroll.scrollTop=0;
   const rows=trajectoryRows(result),summary=document.getElementById('trajectoryDetails');
   const soloComparison=!!result.firstPlay&&rows.length===2;
   practiceResult.classList.toggle('soloComparison',soloComparison);
   const condition=document.getElementById('practiceCondition');
-  condition.hidden=!quickReview&&!soloComparison;
+  document.getElementById('practiceConditionBar').hidden=!quickReview&&!soloComparison;
   if(soloComparison)condition.textContent='같은 위치 · 힘 '+rows[0].power+'% 고정 · 바람 없음';
   else if(quickReview)condition.textContent=resultCondition(rows);
   const measurements=document.getElementById('soloMeasurements');
@@ -391,7 +394,10 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null,so
   document.getElementById('practiceResultReturnCard').hidden=!result.returnCardId;
   document.getElementById('resultPair').textContent=sharedPairLimit
     ?'짝 대전 '+sharedPairLimit+'차례 시작':'같은 기기에서 둘이 대전';
-  document.getElementById('practiceObservationGroup').hidden=quickReview;
+  observationGroup.hidden=quickReview||soloComparison;
+  soloObservationToggle.hidden=quickReview||!soloComparison;
+  soloObservationToggle.setAttribute('aria-expanded','false');
+  soloObservationToggle.textContent=result.observation?'내가 발견한 점 보기':'내가 발견한 점 쓰기';
   document.getElementById('practiceResultFooter').hidden=quickReview;
   document.getElementById('practicePairReport').hidden=!pairReport;
   if(pairReport){
@@ -410,7 +416,7 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null,so
   }
   observationInput.value=result.observation;
   openGameDialog(practiceResult);
-  document.getElementById('practiceResultScroll').scrollTop=0;
+  practiceResultScroll.scrollTop=0;
 }
 
 document.getElementById('lessonStart').addEventListener('click',()=>openLessonIntro());
@@ -530,13 +536,28 @@ practiceResult.addEventListener('close',()=>{
     action();
   }
 });
+soloObservationToggle.addEventListener('click',()=>{
+  if(!shownResult)return;
+  const expanded=observationGroup.hidden;
+  observationGroup.hidden=!expanded;
+  soloObservationToggle.setAttribute('aria-expanded',String(expanded));
+  if(expanded){
+    soloObservationToggle.textContent='관찰 문장 접기';
+    observationInput.focus({preventScroll:true});
+    observationInput.scrollIntoView({block:'nearest'});
+  }else{
+    soloObservationToggle.textContent=shownResult.observation?'내가 발견한 점 보기':'내가 발견한 점 쓰기';
+    practiceResultScroll.scrollTop=0;
+    soloObservationToggle.focus({preventScroll:true});
+  }
+});
 observationInput.addEventListener('input',()=>{
   if(!shownResult)return;
   shownResult.observation=observationInput.value;
   if(shownClassCard){
     shownClassCard.lesson.observation=shownResult.observation;
     persistClassCard(shownClassCard);
-  }else if(shownResult.firstPlay)saveSoloCheckpoint(shownResult);
+  }else if(shownResult.firstPlay)saveSoloObservation(shownResult);
   else if(shownResult===practice)saveLessonCheckpoint();
   else if(recentLesson)persistLesson({...recentLesson,observation:shownResult.observation});
 });
