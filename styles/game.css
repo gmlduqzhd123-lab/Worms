@@ -397,6 +397,21 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 #practiceResult.editingSoloResult #practiceResultFooter{display:none}
 #practiceDownloadStatus{margin:3px 0 0;font-size:12px;color:#ffe49b}
 #practiceDownloadStatus:empty{display:none}
+#ui.soloFlightView #practicePanel{display:none}
+#ui.soloFlightView #top{display:flex;justify-content:center}
+#ui.soloFlightView #top .team,#ui.soloFlightView #center>:not(#turnLabel){display:none}
+#ui.soloFlightView #center{display:block;width:max-content;max-width:100%;padding:5px 12px}
+#ui.soloFlightView #turnLabel{font-size:12px;white-space:normal}
+#practiceResult.compactSoloResult.soloComparison{
+  height:calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 10px);
+  max-height:calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 10px);
+  padding:7px 10px;
+}
+#practiceResult.compactSoloResult #practiceResultScroll{flex:1 1 auto}
+#practiceResult.compactSoloResult.soloComparison #trajectoryFigure{max-height:var(--solo-chart-room,100px);object-fit:contain}
+#practiceResult.compactSoloResult .dialogHead h2{margin:3px 0;font-size:18px}
+#practiceResult.compactSoloResult #lessonQuickSummary{padding:4px 7px;margin-bottom:4px}
+#practiceResult.compactSoloResult #soloMeasurements :is(th,td){padding:2px 5px}
 @media(max-height:400px){
   #pairReadyPanel{bottom:calc(8px + var(--safe-bottom));gap:5px;padding-block:7px}
   #pairReadyTitle{display:inline-block;margin:0 8px 0 0}
@@ -507,7 +522,7 @@ html[data-mobile="false"] #helpAccess{top:74px}
   font-size:11px;font-weight:750;text-align:center;word-break:keep-all;pointer-events:none}
 #firstBattlePowerMeter{display:block;position:relative;width:calc(100% - 10px);height:6px;flex:none;border-radius:3px;background:#091824}
 #firstBattlePowerMeter>span{display:block;height:100%;background:#ffcf70;border-radius:3px}
-#firstBattlePowerMeter.referencePower::after{content:'';position:absolute;top:-1px;bottom:-1px;left:var(--target-power);
+#firstBattlePowerMeter.referencePower::after{content:'';position:absolute;top:-1px;bottom:-1px;left:min(var(--target-power),calc(100% - 2px));
   border-left:2px solid #fff;filter:drop-shadow(0 0 1px #0b2033)}
 #battleHint,#targetTip{max-width:calc(100% - 24px);color:#ffe49b;text-align:center}
 #battleHint{position:absolute;top:165px;left:50%;transform:translateX(-50%);z-index:3;margin:0;
@@ -536,6 +551,16 @@ html[data-mobile="false"] #helpAccess{top:74px}
 #soloFlightLegend span:last-child{color:#ffe49b}
 #soloReplaceDialog{max-width:470px}
 #soloReplaceDialog .dialogActions{flex-wrap:wrap}
+#soloOldestResult{margin:8px 0;padding:8px 10px;border:1px solid #658b86;border-radius:9px}
+#soloOldestTitle{margin:0 0 3px;font-size:15px;color:#ffe49b}
+#soloOldestResult p{margin:3px 0;line-height:1.35;font-size:13px;overflow-wrap:anywhere}
+#soloOldestResult p:empty{display:none}
+#soloOldestDownload{margin:3px 0;min-height:38px}
+@media(max-height:380px){
+  #soloReplaceDialog{padding:8px 12px}
+  #soloReplaceDialog :is(h2,p){margin-block:4px}
+  #soloReplaceDialog .dialogActions{margin-top:5px}
+}
 #soloResultArchive{max-width:470px}
 #soloResultArchiveList{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none}
 #soloResultArchiveList button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;width:100%;min-height:42px;padding-block:7px;text-align:left}

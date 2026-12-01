@@ -108,6 +108,7 @@ function windText(){
 }
 function sessionSaveText(detail=false){
   if(practice?.firstPlay){
+    if(practice.archiveConflict)return detail?'다른 창에서 최근 기록이 바뀌었어요. 결과 그림을 저장해 주세요.':'이번 비교는 그림으로 저장';
     if(practice.saveConflict)return detail?'이 브라우저에서 다른 연습이 저장됐어요. 이번 첫 발은 이 화면에서 이어갈 수 있어요.':'이번 첫 발은 이 화면에서 이어하기';
     const draft=soloPlay.draft?.id===practice.soloId;
     const completed=soloPlay.completed.some(record=>record.id===practice.soloId);
@@ -124,8 +125,8 @@ function sessionSaveText(detail=false){
     :(detail?'시작 화면으로 돌아가요. 이 활동의 준비 화면이 저장되지 않았어요.':'저장된 준비 화면이 없어요');
   if((practice?.duelPractice||beginnerBattle)&&!gameOver){
     if(shortBattleStored&&savedShortBattle?.id===firstBattleSessionId){
-      const phase=savedShortBattle.phase==='practice'?'시간 초과 연습':'대전 준비';
-      return detail?'시작 화면의 짧은 대전 이어하기에서 저장된 '+phase+'을 열 수 있어요.':'저장됨 · '+phase+'부터 이어하기';
+      const phase=shortBattlePhaseName(savedShortBattle.phase);
+      return detail?'시작 화면에서 '+phase+' 단계로 돌아갈 수 있어요.':'저장됨 · '+phase;
     }
     return detail?'현재 진행은 이 화면에서 이어갈 수 있어요.':'이번 화면에서 이어하기';
   }
@@ -189,7 +190,9 @@ function updateHUD(){
     setHUDText(meta,'체력 '+hp+' · 봇 '+bots.length+'대');
   }
   const phase=battlePhase();
-  setHUDText(ui.turnLabel,turnCue(phase));
+  const soloFlightView=!!(previewFit&&practice?.firstPlay&&practice.previous&&!practice.prediction&&canShowAimGuide());
+  hud.root.classList.toggle('soloFlightView',soloFlightView);
+  setHUDText(ui.turnLabel,soloFlightView?'보라 30° 지난 길 · 노랑 60° 예상 길':turnCue(phase));
   const timer=/^\d+$/.test(phase.timer)?phase.timer+'초':phase.timer;
   setHUDText(ui.timer,timer);
   setHUDAttribute(ui.timer,'data-phase',phase.id);
@@ -244,9 +247,13 @@ function updateHUD(){
   if(hud.root.classList.contains('readingAngle')!==hideAngle)hud.root.classList.toggle('readingAngle',hideAngle);
   const guideBattlePower=beginnerBattle&&aimPhase&&canFireCurrent();
   const lastPower=guideBattlePower?firstBattleSetup?.power:null;
+  const guideTargetPower=guideBattlePower||!!(practice?.duelPractice&&canFireCurrent());
   let powerReadout=usesPower?' · 힘 '+(selected==='shotgun'&&shotgunRemain===1?100:percent)+'%':'';
-  if(Number.isFinite(lastPower)){
-    powerReadout=' · '+(firstBattleSetup.fromPractice?'연습 힘 ':'지난 힘 ')+lastPower+'% · 이번 힘 '+percent+'%';
+  if(guideTargetPower){
+    powerReadout=' · 내 목표 '+firstBattlePreviewPower+'% · 현재 힘 '+percent+'%';
+    if(Number.isFinite(lastPower)&&lastPower!==firstBattlePreviewPower){
+      powerReadout+=(firstBattleSetup.fromPractice?' · 연습 ':' · 지난 발사 ')+lastPower+'%';
+    }
   }
   setHUDText(hud.angle,practice?.firstStep==='angle'?'각도를 골라요':hideAngle?'힘 '+percent+'% 고정':
     '각도 '+angle+'°'+powerReadout+(soloPowerIsFixed()?' 고정':''));
@@ -254,26 +261,28 @@ function updateHUD(){
   setHUDText(hud.fireText,charging?width:action);
   setHUDAttribute(hud.fireText.parentElement,'aria-label',action);
   if(charging&&ui.power.style.width!==width)ui.power.style.width=width;
-  const referencePower=guideBattlePower&&firstBattleAtStart();
   const guidePracticePower=!!(practice?.duelPractice||
     (practice?.firstPlay&&practice.firstStep==='fire'&&!practice.previous))&&canFireCurrent();
   const showCoach=guideBattlePower||guidePracticePower||(!practice&&turnNo===1&&!firstChargeStarted&&aimGuide&&action==='발사');
   setHUDFlag(hud.coach,'hidden',!showCoach);
   setHUDFlag(firstBattlePowerMeter,'hidden',!guideBattlePower&&!guidePracticePower);
-  firstBattlePowerMeter.classList.toggle('referencePower',referencePower);
+  firstBattlePowerMeter.classList.toggle('referencePower',guideTargetPower);
+  if(guideTargetPower&&firstBattlePowerMeter.style.getPropertyValue('--target-power')!==firstBattlePreviewPower+'%'){
+    firstBattlePowerMeter.style.setProperty('--target-power',firstBattlePreviewPower+'%');
+  }
   if(guideBattlePower||guidePracticePower){
     const fill=firstBattlePowerMeter.firstElementChild;
     if(fill.style.width!==width)fill.style.width=width;
   }
-  if(guideBattlePower){
-    const coach=firstBattleReleaseUntil?'지금 떼어요':referencePower
-      ?(charging&&percent>=FIRST_BATTLE_TARGET_POWER?'지금 떼어요':charging?'35%쯤에 떼기':'35% 참고')
-      :'떨어질 곳 보기';
+  if(guideTargetPower){
+    let coach='목표 '+firstBattlePreviewPower+'%';
+    if(charging&&percent>=firstBattlePreviewPower)coach=percent>firstBattlePreviewPower+3?'목표 넘음 · 떼요':'지금 떼어요';
+    if(firstBattleReleaseUntil)coach='지금 떼어요';
     setHUDText(hud.coach,coach);
   }else if(guidePracticePower)setHUDText(hud.coach,charging?'힘이 오르면 떼기':'누르고 힘 모으기');
   else setHUDText(hud.coach,charging?'준비되면 떼기':'누르고 있다가 떼기');
   updateBattleHint(phase);
-  updateOnboardingHUD(aimGuide,aimPhase,guideBattlePower&&!referencePower);
+  updateOnboardingHUD(aimGuide,aimPhase,guideBattlePower&&!firstBattleAtStart());
   syncBattleControls(aimGuide,canChoose);
   updateWeaponHUD(canChoose);
   if(practice)updatePracticeHUD(angle);
@@ -373,6 +382,7 @@ function trackPracticeShot(projectile,ended){
   if(!ended)return;
   practice.impact=position;
   practice.completeAt=gameNow+700;
+  if(practice.duelPractice)saveShortBattleCheckpoint();
 }
 function finishPractice(){
   practice.complete=true;
@@ -425,15 +435,38 @@ function fitBattleView(){
   camera.x=(minX+maxX)/2-(left+right)/2/cameraZoom;camera.y=(minY+maxY)/2-(upper+lower+(short?44:64))/2/cameraZoom;
   camera.targetX=camera.x;camera.targetY=camera.y;camera.manualUntil=0;
 }
+let soloFlightBounds=null;
+function measureSoloFlightBounds(){
+  const field=canvas.getBoundingClientRect();
+  const visible=el=>{
+    if(!el.getClientRects().length||el.closest('details:not([open])'))return false;
+    const style=getComputedStyle(el);
+    return style.visibility==='visible'&&style.opacity!=='0';
+  };
+  const edges=(selector,edge)=>[...document.querySelectorAll(selector)].filter(visible)
+    .map(el=>el.getBoundingClientRect()[edge]-field.top);
+  return {
+    top:Math.max(0,...edges('#center,#sessionControls,#sessionSaveNote,#fieldViews,#helpAccess,#audioControls,#cameraControls','bottom'))+9,
+    bottom:Math.min(VH,...edges('#mobile,#angleControls,#powerBox','top'))-9
+  };
+}
 function fitShotPreview(instant=false,dt=FIXED_DT){
-  const trace=getShotPreview();if(!trace)return;const w=current(),points=[...trace.points,{x:w.x,y:w.y}],left=40,right=VW-40,top=VH<500?94:150,bottom=VH-(VH<500?142:180);
+  const trace=getShotPreview();if(!trace)return;
+  const w=current(),points=[...trace.points,{x:w.x,y:w.y}],left=40,right=VW-40;
+  if(hud.root.classList.contains('soloFlightView')){
+    if(instant||!soloFlightBounds)soloFlightBounds=measureSoloFlightBounds();
+  }else soloFlightBounds=null;
+  const top=soloFlightBounds?.top??(VH<500?94:150);
+  const bottom=soloFlightBounds?.bottom??(VH-(VH<500?142:180));
   if(practice?.showPrevious)points.push(...practice.previous.path);
   const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
-  const zoom=Math.max(.02,Math.min(1,(right-left)/Math.max(1,maxX-minX+110),(bottom-top)/Math.max(1,maxY-minY+160)));
+  const zoom=soloFlightBounds
+    ?Math.max(.02,Math.min(1,(right-left-16)/Math.max(1,maxX-minX),(bottom-top-24)/Math.max(1,maxY-minY)))
+    :Math.max(.02,Math.min(1,(right-left)/Math.max(1,maxX-minX+110),(bottom-top)/Math.max(1,maxY-minY+160)));
   const blend=instant?1:1-Math.pow(.001,dt);cameraZoom=zoom<cameraZoom?zoom:lerp(cameraZoom,zoom,blend);
   camera.targetX=(minX+maxX)/2-(left+right)/2/cameraZoom;camera.targetY=(minY+maxY)/2-(top+bottom)/2/cameraZoom;camera.x=lerp(camera.x,camera.targetX,blend);camera.y=lerp(camera.y,camera.targetY,blend);camera.manualUntil=0;
 }
-function togglePreviewFit(){if(!canShowAimGuide())return;if(!getShotPreview()){toast('목표를 고르면 어디로 날아갈지 볼 수 있어요.');return}if(previewFit){followWorm();return}previewFit=true;initialBattleView=false;overview=false;fitShotPreview(true);updateHUD()}
+function togglePreviewFit(){if(!canShowAimGuide())return;if(!getShotPreview()){toast('목표를 고르면 어디로 날아갈지 볼 수 있어요.');return}if(previewFit){followWorm();return}previewFit=true;initialBattleView=false;overview=false;updateHUD();fitShotPreview(true)}
 function setCameraZoom(value,sx=VW/2,sy=VH/2){
   if(wormIntro||orientationBlocked)return;
   injuryZoom=null;initialBattleView=false;previewFit=false;

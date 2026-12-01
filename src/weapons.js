@@ -51,7 +51,9 @@ function fireEnd(){
   if(selected==='shotgun'){shotgunRemain=2;shootShotgun(w,pwr);return}
   if(!hasAmmo(selected)){toast('탄약이 없습니다');return}
   if(['banana','sacred','cluster','mortar'].includes(selected))spend(selected);
-  spawnBallistic(selected,w,pwr,aim,facing);updateHUD()
+  spawnBallistic(selected,w,pwr,aim,facing);
+  if(practice?.duelPractice)saveShortBattleCheckpoint();
+  updateHUD()
 }
 // Single source for direct explosions and the CPU damage estimate.
 const weaponBalance={bazooka:{radius:58,damage:50},grenade:{radius:60,damage:55},homing:{radius:55,damage:45},sacred:{radius:78,damage:75},air:{radius:40,damage:30},mini:{radius:30,damage:18},banana:{radius:38,damage:30,children:4,childDamage:24},cluster:{radius:32,damage:24,children:6,childDamage:18},mortar:{radius:32,damage:24,children:4,childDamage:18}};

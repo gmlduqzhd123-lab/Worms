@@ -19,7 +19,7 @@ function strokeShotPath(points,color,width,dash=[]){
   points.forEach((p,i)=>i?ctx.lineTo(screenX(p.x),screenY(p.y)):ctx.moveTo(screenX(p.x),screenY(p.y)));
   ctx.stroke();ctx.setLineDash([]);
 }
-function trajectoryLabelPosition(x,y,width){
+function trajectoryLabelPosition(x,y,width,minY=93,maxY=VH-149){
   const blocked=teams.flatMap(t=>t.worms).filter(w=>w.alive).map(w=>{
     const px=screenX(w.x)*cameraZoom,py=screenY(w.y)*cameraZoom;
     const offset=(VH<=320&&(initialBattleView||wormIntro?.overview)?18:0)-Math.max(0,(cameraZoom-1)*34);
@@ -27,7 +27,7 @@ function trajectoryLabelPosition(x,y,width){
     return{left:px-half,right:px+half,top:py+offset-77,bottom:py+offset-38};
   });
   for(const [dx,dy] of [[0,-24],[0,25],[width/2+15,0],[-width/2-15,0],[0,-48],[0,49]]){
-    const cx=clamp(x+dx,12+width/2,VW-12-width/2),cy=clamp(y+dy,93,Math.max(93,VH-149));
+    const cx=clamp(x+dx,12+width/2,VW-12-width/2),cy=clamp(y+dy,minY,Math.max(minY,maxY));
     if(!blocked.some(b=>cx-width/2<b.right&&cx+width/2>b.left&&cy-11<b.bottom&&cy+11>b.top))return{x:cx,y:cy};
   }
   return null;
@@ -46,7 +46,9 @@ function drawTrajectory(){
   const trace=getShotPreview();if(!trace)return;
   ctx.save();strokeShotPath(trace.points,'rgba(255,228,155,.95)',2.2,[5,5]);
   const rawX=screenX(trace.end.x)*cameraZoom,rawY=screenY(trace.end.y)*cameraZoom;
-  const x=clamp(rawX,18,VW-18),y=clamp(rawY,86,Math.max(87,VH-136));
+  const area=previewFit&&hud.root.classList.contains('soloFlightView')?soloFlightBounds:null;
+  const top=area?.top??86,bottom=area?.bottom??Math.max(87,VH-136);
+  const x=clamp(rawX,18,VW-18),y=clamp(rawY,top,bottom);
   const outside=x!==rawX||y!==rawY;
   ctx.scale(1/cameraZoom,1/cameraZoom);ctx.lineWidth=2;
   ctx.save();ctx.translate(x,y);
@@ -63,7 +65,7 @@ function drawTrajectory(){
   ctx.font='700 10px system-ui';
   const label={water:'물에 닿을 곳',bounds:'전장 밖',range:'가장 먼 곳',anchor:'줄이 걸릴 곳',worm:'맞을 곳',fuse:'터질 곳',terrain:'떨어질 곳',limit:'예상 경로 끝'}[trace.end.event]||'도착할 곳';
   const text=(outside?'화면 밖 · ':'')+label,width=Math.min(VW-24,ctx.measureText(text).width+18);
-  const position=trajectoryLabelPosition(x,y,width);
+  const position=trajectoryLabelPosition(x,y,width,area?top+10:93,area?bottom-10:VH-149);
   if(position){
     ctx.fillStyle='#102a3bed';ctx.beginPath();ctx.roundRect(position.x-width/2,position.y-11,width,22,6);ctx.fill();
     ctx.fillStyle=outside?'#9edbff':'#ffe49b';ctx.textAlign='center';ctx.textBaseline='middle';

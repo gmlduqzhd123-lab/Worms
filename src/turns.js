@@ -59,7 +59,7 @@ function requestPlayerEndTurn(){
 function startGame({training=false,previous=null,retryShot=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,
   pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,soloId=null,replaceDraftId=null,
   beginnerBattle:shortBattle=false,battleComparison=null,battleSetup=null,battleField=null,battleSessionId=null,
-  battlePreviewPower=null,duelPractice=null}={}){
+  battlePreviewPower=null,duelPractice=null,restoredShortBattle=null}={}){
   const referenceShot=retryShot??previous;
   const fixedOrigin=firstPlay?referenceShot?.origin:null;
   const shortField=duelPractice?.field??battleField;
@@ -136,14 +136,29 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
     if(firstPlay&&retryShot)facing=retryShot.prediction.face;
     aim=-(startingAngle??30);updateHUD();
     if(duelPractice){initialBattleView=true;fitBattleView()}
-    canvas.focus();last=performance.now()
+    canvas.focus();last=performance.now();
+    if(restoredShortBattle?.shot){
+      Object.assign(practice,restorePracticeShot(restoredShortBattle.shot,fieldHeight));
+      turnLocked=true;
+      finishPractice();
+    }else if(restoredShortBattle?.phase==='practiceFlight'){
+      const bot=current(),power=restoredShortBattle.flightPower;
+      capturePracticeShot(traceShot(bot,selected,power,aim,facing),power);
+      spawnBallistic(selected,bot,power,aim,facing);
+      updateHUD();
+    }
   }else if(restoredPair)resumePairTurn(restoredPair.checkpoint);
   else if(pairPractice||shortBattle){
     if(pairPractice)clearPairCheckpoint();
-    last=performance.now();beginTurn(shortField?.facing);
+    last=performance.now();beginTurn(shortField?.facing,startingAngle);
+    if(restoredShortBattle?.phase==='timeout'){
+      firstBattleNeedsReady=false;
+      firstBattleRetried=restoredShortBattle.retried;
+      stopFirstBattleClock(true);
+    }
   }else beginWormIntro();
   syncMobileOrientation();
-  if(firstBattleNeedsReady||duelPractice)saveShortBattleCheckpoint(shortBattle&&!battleSessionId);
+  if(!restoredShortBattle&&(firstBattleNeedsReady||duelPractice))saveShortBattleCheckpoint(shortBattle&&!battleSessionId);
 }
 
 function focusIntroWorm(){
@@ -164,7 +179,7 @@ function completeWormIntro(){
   if(!wormIntro)return;wormIntro=null;last=performance.now();physicsAccumulator=0;clearInput();document.getElementById('wormIntro').hidden=true;document.getElementById('ui').classList.remove('introducing');beginTurn();
 }
 
-function beginTurn(startingFace=null){
+function beginTurn(startingFace=null,startingAngle=null){
   if(gameOver)return;if(!practice&&(!living(0).length||!living(1).length)){finishGame();return}
   deploymentRetreatUntil=0;previewFit=false;shotPreviewCache=null;pairNeedsReady=pairedLessonBattle;pairPlannedAngle=null;pairPrediction=null;pairTurnFired=false;
   if(injuryZoom!==null)cameraZoom=injuryZoom;injuryZoom=null;injuredWorms=[];shotFocus=null;cpuWalk=null;cpuStatus='';turnNo++;
@@ -172,7 +187,7 @@ function beginTurn(startingFace=null){
   turnWorm=null;turnEnding=false;attackCommitted=false;turnUsedWeapon=false;clearInput();turnLocked=false;charging=false;retreatUntil=0;targetMode=null;targetPoint=null;rope=null;jetpack=false;jetFuel=0;shotgunRemain=0;
   firstBattleNeedsReady=beginnerBattle&&turnNo===1;
   ui.targetTip.style.display='none';turnLeft=turnSec;turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
-  aim=beginnerBattle?-(firstBattleNeedsReady&&firstBattleSetup?.angle===60?60:30):-45;facing=activeTeam===0?1:-1;
+  aim=beginnerBattle?-(firstBattleNeedsReady?(startingAngle??firstBattleSetup?.angle??30):30):-45;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
   if(startingFace!==null)facing=startingFace;
   if(practice?.firstPlay&&practice.previous)facing=practice.previous.prediction.face;

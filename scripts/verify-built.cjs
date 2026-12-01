@@ -30,6 +30,72 @@ async function battle(page,name,touch){
   await page.click('#pauseBtn');await page.click('#quitBtn');await page.click('#quitConfirm');
   assert.equal(await page.locator('#overlay').evaluate(el=>getComputedStyle(el).display),'flex');pass(name+': pause, resume and return to home');
 }
+async function verifySoloRecovery(page){
+  await page.setViewportSize({width:667,height:375});
+  await page.click('#firstPlay');
+  await page.click('#skipFirstGuide');
+  await page.click('[data-act="fire"]');
+  await page.click('#practiceCompare');
+  await page.click('#previewFitBtn');
+  await page.waitForFunction(()=>previewFit&&practice?.previous&&getShotPreview());
+  const plot=await page.evaluate(()=>{
+    const points=[...practice.previous.path,...getShotPreview().points];
+    const xs=points.map(point=>screenX(point.x)*cameraZoom);
+    const ys=points.map(point=>screenY(point.y)*cameraZoom);
+    return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
+  });
+  assert.ok(plot.left>=0&&plot.right<=667&&plot.top>=0&&plot.bottom<=375);
+  assert.ok(plot.right-plot.left>120&&plot.bottom-plot.top>45,'Both arcs should remain large enough to distinguish');
+  await page.click('[data-act="fire"]');
+  await page.locator('#practiceResult[open]').waitFor();
+  const fits=await page.locator('#trajectoryFigure').evaluate(canvas=>{
+    const rect=canvas.getBoundingClientRect(),area=canvas.closest('#practiceResultScroll').getBoundingClientRect();
+    return rect.top>=area.top-1&&rect.bottom<=area.bottom+1;
+  });
+  assert.ok(fits,'The result chart should fit above the actions');
+  assert.match(await page.locator('#lessonFinding').innerText(),/60°.*높.*비슷/);
+  pass('Solo mobile preview and comparison fit with both trajectories visible');
+  await page.click('#resultSoloBattle');
+  const targetPower=page.locator('#firstBattleExamplePower');
+  const slider=await targetPower.boundingBox();
+  assert.ok(slider);
+  await targetPower.tap({position:{x:slider.width-2,y:slider.height/2}});
+  assert.equal(await page.locator('#firstBattleAimExample').innerText(),'내 목표 100%');
+  await page.click('#firstBattleGo');
+  await page.click('[data-simple-angle="60"]');
+  assert.match(await page.locator('#aimReadout').innerText(),/내 목표 100%.*현재 힘 12%/);
+  // Advance the active turn to its deadline. The game loop opens and saves the choice.
+  await page.evaluate(()=>{turnStart=gameNow-turnSec*1000});
+  await page.locator('#firstBattleTimeout').waitFor();
+  await page.reload();
+  await page.click('#homeShortBattleResume');
+  await page.locator('#firstBattleTimeout').waitFor();
+  assert.equal(await page.locator('#timer').innerText(),'0초');
+  assert.equal(await page.evaluate(()=>-aim),60);
+  await page.click('#firstBattlePractice');
+  await page.click('[data-act="fire"]');
+  const flight=await page.evaluate(()=>{
+    const shot=practice.prediction;
+    return {phase:readShortBattleCheckpoint()?.phase,
+      fired:{angle:shot.angle,power:shot.powerValue,face:shot.face,origin:practice.origin}};
+  });
+  assert.equal(flight.phase,'practiceFlight');
+  await page.reload();
+  await page.click('#homeShortBattleResume');
+  await page.waitForFunction(()=>!!practice?.impact);
+  const replayed=await page.evaluate(()=>{
+    const shot=practice.prediction;
+    return {angle:shot.angle,power:shot.powerValue,face:shot.face,origin:practice.origin};
+  });
+  assert.deepEqual(replayed,flight.fired);
+  const impact=await page.evaluate(()=>practice.impact);
+  await page.reload();
+  await page.click('#homeShortBattleResume');
+  await page.waitForFunction(()=>practice?.complete);
+  assert.deepEqual(await page.evaluate(()=>practice.impact),impact);
+  assert.equal(await page.locator('#timeoutPracticeReturn').isVisible(),true);
+  pass('The power target, timeout choice, launched practice shot and impact survive offline reloads');
+}
 (async()=>{
   const manifest=JSON.parse(fs.readFileSync(path.join(root,'release/manifest.json'),'utf8'));
   const version=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/name="wormfront-version" content="(\d+)"/)[1];
@@ -80,6 +146,7 @@ async function battle(page,name,touch){
     await context.setOffline(true);await page.reload();await page.waitForFunction(()=>artReady);
     await page.click('#homeSupport > summary');await page.selectOption('#mapTheme','snow');await page.waitForFunction(()=>!document.getElementById('themePreviewImage').hidden);assert.equal(await page.evaluate(()=>artFailures.length),0);
     await battle(page,profile.name+' cached offline',profile.hasTouch);pass(profile.name+': first-visit cache retains all 30 images and unseen theme');
+    if(profile.hasTouch)await verifySoloRecovery(page);
     await context.close();
   }
   const context=await browser.newContext({offline:true,viewport:{width:1280,height:720}}),page=await context.newPage();watch(page,base);

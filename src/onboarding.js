@@ -8,7 +8,9 @@ const SOLO_PLAY_KEY='wormfront.first-play.v3';
 const PREVIOUS_SOLO_PLAY_KEY='wormfront.first-play.v2';
 const LEGACY_SOLO_PLAY_KEY='wormfront.first-play.v1';
 const SOLO_RESULT_LIMIT=3;
-const SHORT_BATTLE_KEY='wormfront.first-battle.v1';
+const SHORT_BATTLE_KEY='wormfront.first-battle.v2';
+const PREVIOUS_SHORT_BATTLE_KEY='wormfront.first-battle.v1';
+const shortBattleReplaceDialog=document.getElementById('shortBattleReplaceDialog');
 const firstBattleReady=document.getElementById('firstBattleReady');
 const firstBattleReadyAngles=document.getElementById('firstBattleReadyAngles');
 const firstBattleReadyButtons=[...firstBattleReadyAngles.querySelectorAll('button')];
@@ -23,7 +25,6 @@ const firstBattleAimHint=document.getElementById('firstBattleAimHint');
 const firstBattlePowerMeter=document.getElementById('firstBattlePowerMeter');
 const timeoutPracticeReturn=document.getElementById('timeoutPracticeReturn');
 const timeoutPracticeFace=document.getElementById('timeoutPracticeFace');
-firstBattlePowerMeter.style.setProperty('--target-power',FIRST_BATTLE_TARGET_POWER+'%');
 const skipFirstGuide=document.getElementById('skipFirstGuide');
 const simpleAngles=document.getElementById('simpleAngles');
 const simpleAngleButtons=[...simpleAngles.querySelectorAll('button')];
@@ -42,8 +43,10 @@ const seenBattleHints=new Set();
 let battleHintUntil=0;
 let soloPlay={version:3,draft:null,completed:[]},soloPlayStored=false;
 let pendingSoloReplacement=null;
+let soloAcknowledgedOldestId=null;
 let soloArchiveEarlier=false,soloArchiveSelection=null;
 let savedShortBattle=null,shortBattleStored=false;
+let pendingShortBattle=null;
 let shownShortBattle=null,shortReplayRematch=false;
 
 function validSoloCheckpoint(saved){
@@ -101,6 +104,13 @@ function persistSoloPlay(state){
   updateSoloButtons();
   return soloPlayStored;
 }
+function oldestFullArchiveRecord(state){
+  return state.completed.length===SOLO_RESULT_LIMIT?state.completed.at(-1):null;
+}
+function soloRecordSummary(record){
+  const date=record.savedAt?new Date(record.savedAt).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'medium'}):'이전 버전에서 저장한 결과';
+  return date+' · 힘 '+record.shots[0].prediction.power+'%';
+}
 function saveSoloCheckpoint(result){
   if(!result?.firstPlay||!result.complete)return;
   const shots=[result.previous,result].filter(Boolean).map(serializePracticeShot);
@@ -111,6 +121,14 @@ function saveSoloCheckpoint(result){
   if(shots.length===1&&savedDraft&&savedDraft.id!==record.id&&savedDraft.id!==result.replaceDraftId){
     soloPlay=state;
     result.saveConflict=true;
+    updateSoloButtons();
+    return;
+  }
+  const oldest=oldestFullArchiveRecord(state);
+  if(shots.length===2&&oldest&&oldest.id!==soloAcknowledgedOldestId&&!state.completed.some(entry=>entry.id===record.id)){
+    // Another tab filled or changed the archive after this comparison began.
+    soloPlay=state;
+    result.archiveConflict=true;
     updateSoloButtons();
     return;
   }
@@ -138,7 +156,7 @@ function restoreSoloComparison({fieldHeight,observation,shots,id}){
   const second=restorePracticeShot(shots[1],fieldHeight);
   return {...second,previous,firstPlay:true,soloId:id,complete:true,observation};
 }
-function openSoloResultArchive(reviewingPrevious=false){
+function openSoloResultArchive(reviewingPrevious=false,focusId=null){
   if(orientationBlocked||soloResultArchive.open)return;
   soloPlay=latestSoloPlay();
   updateSoloButtons();
@@ -151,9 +169,8 @@ function openSoloResultArchive(reviewingPrevious=false){
     button.type='button';
     button.className='btn ghost';
     button.dataset.soloResult=record.id;
-    const date=record.savedAt?new Date(record.savedAt).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'medium'}):'이전 버전에서 저장한 결과';
     const summary=document.createElement('span');
-    summary.textContent=date+' · 힘 '+record.shots[0].prediction.power+'%';
+    summary.textContent=soloRecordSummary(record);
     button.append(summary);
     if(record.observation.trim()){
       const note=document.createElement('small');
@@ -164,7 +181,8 @@ function openSoloResultArchive(reviewingPrevious=false){
     return item;
   }));
   openGameDialog(soloResultArchive);
-  soloResultArchiveList.querySelector('button').focus({preventScroll:true});
+  const buttons=[...soloResultArchiveList.querySelectorAll('button')];
+  (buttons.find(button=>button.dataset.soloResult===focusId)??buttons[0]).focus({preventScroll:true});
 }
 
 function resetBattleHints(){
@@ -195,22 +213,58 @@ function startFirstPlay(guide,replaceDraftId=null){
   requestGameFullscreen();
   startGame({training:true,firstPlay:true,firstStep:guide?'move':'fire',replaceDraftId});
 }
-function requestFreshSoloPlay({guide=true,onCancel=null}={}){
-  if(orientationBlocked)return;
+function requestFreshSoloPlay({guide=true,onCancel=null,resumeOnly=false}={}){
+  if(orientationBlocked||soloReplaceDialog.open)return;
   soloPlay=latestSoloPlay();
   const draft=soloPlay.draft;
-  if(!draft){startFirstPlay(guide);return}
-  pendingSoloReplacement={guide,onCancel,id:draft.id};
-  const power=draft.shots[0].prediction.power;
-  setHUDText(document.getElementById('soloReplaceBody'),
-    '30° · 힘 '+power+'%까지 저장했어요. 새 연습에서 30°를 쏘면 이어하기 기록이 바뀌어요. 완료한 비교는 최근 3건까지 다시 볼 수 있어요.');
+  const oldest=oldestFullArchiveRecord(soloPlay);
+  if(resumeOnly&&!draft){updateSoloButtons();return}
+  if(!oldest&&(resumeOnly||!draft)){
+    soloAcknowledgedOldestId=null;
+    if(resumeOnly)resumeSoloPlay();else startFirstPlay(guide);
+    return;
+  }
+  pendingSoloReplacement={guide,onCancel,resumeOnly,id:draft?.id,oldest};
+  const replacingDraft=!!draft&&!resumeOnly;
+  setHUDText(document.getElementById('soloReplaceTitle'),replacingDraft?'이어할 연습이 있어요':'연습 기록 3건이 차 있어요');
+  setHUDText(document.getElementById('soloReplaceBody'),replacingDraft
+    ?'30° · 힘 '+draft.shots[0].prediction.power+'%까지 저장했어요. 새 연습에서 30°를 쏘면 이어하기 기록이 바뀌어요. 완료한 비교는 최근 3건까지 보관해요.'
+    :'완료한 비교는 최근 3건까지 보관해요.');
+  document.getElementById('soloOldestResult').hidden=!oldest;
+  if(oldest){
+    setHUDText(document.getElementById('soloOldestSummary'),soloRecordSummary(oldest));
+    setHUDText(document.getElementById('soloOldestNote'),oldest.observation);
+    setHUDText(document.getElementById('soloOldestStatus'),'');
+  }
+  const replace=soloReplaceDialog.querySelector('[value="replace"]'),resume=soloReplaceDialog.querySelector('[value="resume"]');
+  replace.hidden=resumeOnly;resume.hidden=!draft;
+  replace.classList.toggle('primary',!draft);replace.classList.toggle('ghost',!!draft);
   soloReplaceDialog.returnValue='';
   openGameDialog(soloReplaceDialog);
+  (draft?resume:replace).focus({preventScroll:true});
 }
-function startFirstBattle(comparison=practice,setup=null,{field=null,sessionId=null,previewPower=null}={}){
+function startFirstBattle(comparison=practice,setup=null,options={}){
+  const {field=null,sessionId=null,previewPower=null,angle=null,restore=null,replace=null}=options;
+  if(!sessionId){
+    loadShortBattleCheckpoint();
+    if(savedShortBattle&&!sameShortBattleSave(savedShortBattle,replace)){
+      if(shortBattleReplaceDialog.open)return;
+      pendingShortBattle={comparison,setup,replace:savedShortBattle};
+      const training=['practice','practiceFlight','practiceResult'].includes(savedShortBattle.phase);
+      const saved=shortBattlePhaseName(savedShortBattle.phase)+' · '+savedShortBattle.angle+'°';
+      setHUDText(document.getElementById('shortBattleReplaceBody'),saved+' 기록이 있어요. 새 대전을 시작하면 이 이어하기 기록이 바뀌어요.');
+      const keep=shortBattleReplaceDialog.querySelector('[value="resume"]');
+      setHUDText(keep,training?'하던 연습 계속':'하던 대전 계속');
+      shortBattleReplaceDialog.returnValue='';
+      openGameDialog(shortBattleReplaceDialog);
+      keep.focus({preventScroll:true});
+      return;
+    }
+  }
   requestGameFullscreen();
   startGame({beginnerBattle:true,battleComparison:comparison?.complete&&comparison.previous?comparison:null,
-    battleSetup:setup,battleField:field,battleSessionId:sessionId,battlePreviewPower:previewPower});
+    battleSetup:setup,battleField:field,battleSessionId:sessionId,battlePreviewPower:previewPower,
+    startingAngle:angle,restoredShortBattle:restore});
 }
 function captureFirstBattleField(){
   return {height:WH,facing,bots:teams.map(({worms})=>{
@@ -236,10 +290,19 @@ function validShortBattlePosition(point){
 function validShortBattlePower(power){
   return Number.isInteger(power)&&power>=12&&power<=100;
 }
+function sameShortBattleSave(a,b){
+  if(a?.id!==b?.id||a?.revision!==b?.revision)return false;
+  // v43 saves have no revision counter. Check their contents before migrating.
+  return a?.revision!==0||JSON.stringify(a)===JSON.stringify(b);
+}
+function shortBattlePhaseName(phase){
+  return {ready:'대전 준비',timeout:'시간 초과 선택',practice:'시간 초과 연습',
+    practiceFlight:'방금 쏜 연습탄',practiceResult:'방금 쏜 연습 결과'}[phase];
+}
 function readShortBattleCheckpoint(){
-  const saved=readSaved(SHORT_BATTLE_KEY),field=saved?.field;
-  if(saved?.version!==1||typeof saved.id!=='string'||!saved.id.length||saved.id.length>80||
-    !['ready','practice'].includes(saved.phase)||![30,60].includes(saved.angle)||!validShortBattlePower(saved.previewPower)||
+  const saved=readSaved(SHORT_BATTLE_KEY)??readSaved(PREVIOUS_SHORT_BATTLE_KEY),field=saved?.field;
+  if(![1,2].includes(saved?.version)||typeof saved.id!=='string'||!saved.id.length||saved.id.length>80||
+    !['ready','timeout','practice','practiceFlight','practiceResult'].includes(saved.phase)||![30,60].includes(saved.angle)||!validShortBattlePower(saved.previewPower)||
     !Number.isInteger(field?.height)||field.height<820||field.height>8192||![-1,1].includes(field.facing)||
     !Array.isArray(field.bots)||field.bots.length!==2||
     !field.bots.every(bot=>validShortBattlePosition(bot)&&Number.isFinite(bot.hp)&&bot.hp>0&&bot.hp<=100&&typeof bot.onGround==='boolean'))return null;
@@ -251,7 +314,13 @@ function readShortBattleCheckpoint(){
     angle:saved.setup.angle,power:validShortBattlePower(saved.setup.power)?saved.setup.power:undefined,
     fromPractice:saved.setup.fromPractice===true
   }:null;
-  return {version:1,id:saved.id,phase:saved.phase,angle:saved.angle,previewPower:saved.previewPower,
+  const shot=saved.phase==='practiceResult'&&validPracticeShot(saved.shot,saved.angle)&&
+    saved.shot.prediction.face===field.facing?saved.shot:null;
+  const flightPower=saved.phase==='practiceFlight'&&Number.isFinite(saved.flightPower)&&saved.flightPower>=.12&&saved.flightPower<=1?saved.flightPower:null;
+  let phase=saved.phase;
+  if((phase==='practiceResult'&&!shot)||(phase==='practiceFlight'&&flightPower===null))phase='practice';
+  return {version:2,id:saved.id,revision:Number.isSafeInteger(saved.revision)?saved.revision:0,
+    phase,shot,flightPower,retried:saved.retried===true,angle:saved.angle,previewPower:saved.previewPower,
     field:{height:field.height,facing:field.facing,bots:field.bots.map(({x,y,hp,onGround})=>({x,y,hp,onGround}))},
     comparison,setup};
 }
@@ -259,8 +328,11 @@ function updateShortBattleHome(){
   homeShortBattleResume.hidden=!savedShortBattle;
   homeLastShortBattle.hidden=!latestShortBattleResult();
   if(savedShortBattle){
-    const phase=savedShortBattle.phase==='practice'?'시간 초과 연습':'대전 준비';
-    setHUDText(document.getElementById('homeShortBattleStage'),phase+' · '+savedShortBattle.angle+'°');
+    const {phase,angle}=savedShortBattle;
+    const label={timeout:'시간 초과 선택으로 돌아가기',practiceFlight:'방금 쏜 연습탄 다시 보기',practiceResult:'방금 쏜 연습 결과 보기'}[phase];
+    const stage=label?angle+'°':shortBattlePhaseName(phase)+' · '+angle+'°';
+    setHUDText(document.getElementById('homeShortBattleLabel'),label??'짧은 대전 이어하기');
+    setHUDText(document.getElementById('homeShortBattleStage'),stage);
   }
   document.getElementById('homeShortBattleOptions').hidden=homeShortBattleResume.hidden&&homeLastShortBattle.hidden;
 }
@@ -274,27 +346,33 @@ function loadShortBattleCheckpoint(){
 }
 function saveShortBattleCheckpoint(replace=false){
   const training=practice?.duelPractice;
-  if(!firstBattleSessionId||(!firstBattleNeedsReady&&!training))return;
+  if(!firstBattleSessionId||(!firstBattleNeedsReady&&!firstBattleTimeUp&&!training))return;
   const other=readShortBattleCheckpoint();
-  if(!replace&&other&&other.id!==firstBattleSessionId){
-    savedShortBattle=other;
-    shortBattleStored=true;
-  }else{
-    savedShortBattle={version:1,id:firstBattleSessionId,phase:training?'practice':'ready',
-      angle:Math.round(-aim),field:training?.field??captureFirstBattleField(),
-      setup:training?.setup??firstBattleSetup,previewPower:firstBattlePreviewPower,
-      comparison:packShortBattleComparison(training?.comparison??firstBattleComparison)};
-    shortBattleStored=writeSaved(SHORT_BATTLE_KEY,savedShortBattle);
+  if(!blockedStorageKeys.has(SHORT_BATTLE_KEY)&&(!sameShortBattleSave(other,savedShortBattle)||
+    (!replace&&other&&other.id!==firstBattleSessionId))){
+    shortBattleStored=false;
+    return;
   }
+  let phase=firstBattleTimeUp?'timeout':'ready';
+  let shot=null,flightPower=null;
+  if(training){
+    phase='practice';
+    if(practice.impact){phase='practiceResult';shot=serializePracticeShot(practice)}
+    else if(practice.prediction){phase='practiceFlight';flightPower=practice.prediction.powerValue}
+  }
+  savedShortBattle={version:2,id:firstBattleSessionId,revision:(other?.revision??0)+1,phase,shot,flightPower,
+    angle:Math.round(-aim),field:training?.field??captureFirstBattleField(),retried:firstBattleRetried,
+    setup:training?.setup??firstBattleSetup,previewPower:firstBattlePreviewPower,
+    comparison:packShortBattleComparison(training?.comparison??firstBattleComparison)};
+  shortBattleStored=writeSaved(SHORT_BATTLE_KEY,savedShortBattle);
   updateShortBattleHome();
 }
 function clearShortBattleCheckpoint(id){
   const saved=readShortBattleCheckpoint();
-  if(saved?.id===id)writeSaved(SHORT_BATTLE_KEY,null);
-  if(savedShortBattle?.id===id){
-    savedShortBattle=saved?.id===id?null:saved;
-    shortBattleStored=!!savedShortBattle;
-  }
+  const finished=saved?.id===id&&sameShortBattleSave(saved,savedShortBattle);
+  if(finished)writeSaved(SHORT_BATTLE_KEY,{version:2,cleared:true});
+  savedShortBattle=finished?null:saved;
+  shortBattleStored=!!savedShortBattle;
   updateShortBattleHome();
 }
 function resumeShortBattle(){
@@ -303,11 +381,11 @@ function resumeShortBattle(){
   if(!savedShortBattle)return;
   const {id,phase,field,angle,setup,previewPower,comparison}=savedShortBattle;
   const activity=restoreShortBattleComparison(comparison);
-  if(phase==='ready'){
-    startFirstBattle(activity,{...setup,angle},{field,sessionId:id,previewPower});
+  if(phase==='ready'||phase==='timeout'){
+    startFirstBattle(activity,setup,{field,sessionId:id,previewPower,angle,restore:savedShortBattle});
   }else{
     requestGameFullscreen();
-    startGame({training:true,startingAngle:angle,
+    startGame({training:true,startingAngle:angle,restoredShortBattle:savedShortBattle,
       duelPractice:{comparison:activity,field,setup,sessionId:id,previewPower}});
   }
 }
@@ -391,7 +469,7 @@ function renderFirstBattleReady(){
   const endLegend=document.getElementById('firstBattleReadyEnd');
   setHUDText(endLegend,label);
   endLegend.classList.toggle('boundaryMark',trace.end.event==='bounds');
-  setHUDText(document.getElementById('firstBattleAimExample'),'예시 힘 '+power+'%');
+  setHUDText(document.getElementById('firstBattleAimExample'),'내 목표 '+power+'%');
   if(firstBattleExamplePower.value!==String(power))firstBattleExamplePower.value=String(power);
   setHUDAttribute(firstBattleExamplePower,'aria-valuetext',power+'%');
   for(const button of firstBattleReadyButtons){
@@ -409,16 +487,19 @@ function resetFirstBattleClock(){
   turnStart=gameNow;turnLeft=turnSec;physicsAccumulator=0;last=performance.now();clearInput();
   updateHUD();canvas.focus({preventScroll:true});playSFX('turn');
 }
-function stopFirstBattleClock(){
+function stopFirstBattleClock(restoring=false){
   firstBattleTimeUp=true;
+  turnLeft=0;
   firstBattleReleaseUntil=0;
   clearInput();
+  if(!restoring)saveShortBattleCheckpoint();
   updateHUD();
   firstBattlePractice.focus({preventScroll:true});
 }
 function retryFirstBattleTurn(){
   if(!firstBattleTimeUp||firstBattleRetried||paused||orientationBlocked)return;
   firstBattleRetried=true;
+  saveShortBattleCheckpoint();
   firstBattleTimeUp=false;
   resetFirstBattleClock();
 }
@@ -442,9 +523,8 @@ function returnFromBattlePractice(){
   if(!practice?.duelPractice||paused||orientationBlocked||(practice.prediction&&!practice.complete))return;
   const {comparison,field,setup,sessionId,previewPower}=practice.duelPractice;
   const reference=practice.complete
-    ?{angle:practice.prediction.angle,power:practice.prediction.power,fromPractice:true}
-    :{...setup,angle:Math.round(-aim)};
-  startFirstBattle(comparison,reference,{field,sessionId,previewPower:practice.complete?reference.power:previewPower});
+    ?{angle:practice.prediction.angle,power:practice.prediction.power,fromPractice:true}:setup;
+  startFirstBattle(comparison,reference,{field,sessionId,previewPower,angle:Math.round(-aim)});
 }
 function practiceTargetDirection(){
   const target=teams[1].worms[0],bot=current();
@@ -453,7 +533,7 @@ function practiceTargetDirection(){
 function facePracticeTarget(){
   if(!practice?.duelPractice||practice.prediction||charging||!canAimCurrent())return;
   facing=practiceTargetDirection();
-  practice.duelPractice.field.facing=facing;
+  practice.duelPractice.field={...practice.duelPractice.field,facing};
   updateHUD();
   saveShortBattleCheckpoint();
   canvas.focus({preventScroll:true});
@@ -544,7 +624,7 @@ function updateOnboardingHUD(aimGuide,aimPhase,movedBattleGuide){
   if(warn||releasing)setHUDText(firstBattleShotAlert,releasing?'시간 끝 · 지금 발사를 떼어요.':'아직 한 발도 안 쐈어요.');
   setHUDFlag(firstBattleAimHint,'hidden',!movedBattleGuide||warn||releasing);
   if(movedBattleGuide)setHUDText(firstBattleAimHint,aimGuide
-    ?'떨어질 곳 점이 상대 봇에 가까워지면 떼어요.'
+    ?'위치가 바뀌었어요. 힘을 모으며 예상 도착점을 봐요.'
     :'내 봇 화면으로 돌아가 떨어질 곳을 확인해요.');
   const guidePhase=practice?.firstStep;
   const earlierComparison=practice?.firstPlay&&soloPlay.completed.some(record=>record.id!==practice.soloId)&&
@@ -564,23 +644,42 @@ function updateOnboardingHUD(aimGuide,aimPhase,movedBattleGuide){
   }
 }
 firstPlayButton.addEventListener('click',()=>requestFreshSoloPlay());
+document.getElementById('soloOldestDownload').addEventListener('click',()=>{
+  const oldest=pendingSoloReplacement?.oldest;
+  if(!oldest)return;
+  const result=restoreSoloComparison(oldest);
+  downloadLessonFigure(trajectoryRows(result),result.observation,null,document.getElementById('soloOldestStatus'));
+});
 soloReplaceDialog.addEventListener('close',()=>{
   const pending=pendingSoloReplacement;
   pendingSoloReplacement=null;
   closeGameDialog();
   if(!pending)return;
-  if(soloReplaceDialog.returnValue==='resume'){resumeSoloPlay();return}
-  if(soloReplaceDialog.returnValue==='replace'){
-    const currentDraft=latestSoloPlay().draft;
-    if(currentDraft&&currentDraft.id!==pending.id){
+  const choice=soloReplaceDialog.returnValue;
+  if(choice==='replace'||choice==='resume'){
+    const state=latestSoloPlay(),oldest=oldestFullArchiveRecord(state);
+    if(state.draft?.id!==pending.id||oldest?.id!==pending.oldest?.id){
       requestFreshSoloPlay(pending);
-    }else startFirstPlay(pending.guide,pending.id);
+      return;
+    }
+    soloAcknowledgedOldestId=oldest?.id??null;
+    if(choice==='resume')resumeSoloPlay();else startFirstPlay(pending.guide,pending.id);
     return;
   }
   pending.onCancel?.();
 });
-homeSoloResume.addEventListener('click',resumeSoloPlay);
+homeSoloResume.addEventListener('click',()=>requestFreshSoloPlay({resumeOnly:true}));
 homeShortBattleResume.addEventListener('click',resumeShortBattle);
+shortBattleReplaceDialog.addEventListener('close',()=>{
+  const pending=pendingShortBattle;
+  pendingShortBattle=null;
+  closeGameDialog();
+  if(!pending)return;
+  if(shortBattleReplaceDialog.returnValue==='resume')resumeShortBattle();
+  if(shortBattleReplaceDialog.returnValue==='replace'){
+    startFirstBattle(pending.comparison,pending.setup,{replace:pending.replace});
+  }
+});
 homeLastShortBattle.addEventListener('click',openLastShortBattle);
 document.getElementById('lastShortBattleClose').addEventListener('click',()=>lastShortBattleDialog.close());
 document.getElementById('lastShortBattleRematch').addEventListener('click',()=>{

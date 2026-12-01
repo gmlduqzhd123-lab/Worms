@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="43">
+<meta name="wormfront-version" content="44">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -55,7 +55,7 @@
     <small id="sessionSaveNote"></small>
   </div>
   <details id="battleOptions" open><summary class="audioBtn">설정</summary><div id="battleOptionsPanel">
-  <div id="helpAccess"><button class="toolBtn" id="guideBtn">조작 도움</button><button class="toolBtn" id="historyBtn" aria-label="대전 기록">기록</button></div>
+  <div id="helpAccess"><button class="toolBtn" id="guideBtn">조작 도움</button><button class="toolBtn" id="historyBtn">대전 기록</button></div>
   <div id="audioControls">
     <button class="audioBtn" id="musicBtn">🎵 음악 ON</button>
     <button class="audioBtn" id="sfxBtn">🔊 효과음 ON</button>
@@ -83,8 +83,8 @@
     <canvas id="firstBattleAimMap" class="shortBattleMap" width="560" height="90" role="img" aria-label="내 봇, 컴퓨터 봇과 예상 경로" aria-describedby="firstBattleAimExample"></canvas>
     <div class="shortBattleLegend"><span class="launchMark">내 봇</span><span class="targetMark">컴퓨터 봇</span><span class="landingMark" id="firstBattleReadyEnd">예상 착탄점</span></div>
     <p id="firstBattleLastShot" hidden></p>
-    <div class="firstBattlePowerChoice"><label for="firstBattleExamplePower" id="firstBattleAimExample">예시 힘 35%</label><input type="range" id="firstBattleExamplePower" min="12" max="100" step="1" value="35"/></div>
-    <p id="firstBattleFireHelp">발사는 꾹 눌러 힘을 모은 뒤 떼요.</p>
+    <div class="firstBattlePowerChoice"><label for="firstBattleExamplePower" id="firstBattleAimExample">내 목표 35%</label><input type="range" id="firstBattleExamplePower" min="12" max="100" step="1" value="35" aria-describedby="firstBattleFireHelp"/></div>
+    <p id="firstBattleFireHelp">발사를 꾹 누르고 힘이 목표선에 닿으면 떼요.</p>
     <div class="firstBattleReadyActions">
       <div id="firstBattleReadyAngles" role="group" aria-label="대전 시작 각도"><button type="button" class="toolBtn" data-ready-angle="30" aria-pressed="false">낮게 30°</button><button type="button" class="toolBtn" data-ready-angle="60" aria-pressed="false">높게 60°</button></div>
       <button type="button" class="btn primary" id="firstBattleGo">35초 시작</button>
@@ -119,7 +119,7 @@
     <h2 id="practiceTitle">한 발 연습</h2><p id="practiceStep" role="status"></p>
     <p id="soloFlightLegend" hidden><span>보라 점선 · 30°로 쏜 길</span><span>노란 점선 · 60°로 날아갈 길</span></p>
     <button type="button" class="toolBtn" id="skipFirstGuide" hidden>안내 건너뛰기</button>
-    <button type="button" class="toolBtn" id="practiceOpenSavedResult" hidden>이전 비교 보기</button>
+    <button type="button" class="toolBtn" id="practiceOpenSavedResult" hidden>연습 기록</button>
     <button type="button" class="toolBtn" id="timeoutPracticeFace" hidden>표적 쪽으로 돌기</button>
     <button type="button" class="toolBtn" id="timeoutPracticeReturn" hidden>대전 준비로 돌아가기</button>
     <div id="lessonReadAngle" hidden><button type="button" class="toolBtn" id="lessonRevealAngle">각도 확인</button><span id="lessonAngleAnswer" role="status"></span></div>
@@ -188,10 +188,10 @@
         <button type="button" class="btn ghost" id="lessonStart"><strong>각도 알아보기</strong><small>같은 힘으로 30°와 60°를 비교해요</small></button>
       </div>
       <div class="homeExtras" id="homeShortBattleOptions" hidden>
-        <button type="button" class="btn ghost" id="homeShortBattleResume" hidden>짧은 대전 이어하기 <small id="homeShortBattleStage"></small></button>
+        <button type="button" class="btn ghost" id="homeShortBattleResume" hidden><span id="homeShortBattleLabel">짧은 대전 이어하기</span> <small id="homeShortBattleStage"></small></button>
         <button type="button" class="btn ghost" id="homeLastShortBattle" hidden>지난 짧은 대전</button>
       </div>
-      <div class="homeExtras"><button type="button" class="btn ghost" id="homeSoloReview" hidden>최근 연습 결과</button><button class="btn ghost" id="homeClassCard" hidden>모둠별 결과 카드</button><button type="button" class="btn ghost" id="practiceStart">한 발 연습</button><button class="btn ghost" id="homeGuide">조작 도움</button></div>
+      <div class="homeExtras"><button type="button" class="btn ghost" id="homeSoloReview" hidden>최근 연습 기록</button><button class="btn ghost" id="homeClassCard" hidden>모둠별 결과 카드</button><button type="button" class="btn ghost" id="practiceStart">한 발 연습</button><button class="btn ghost" id="homeGuide">조작 도움</button></div>
       <details id="homeSupport"><summary>공유·설정</summary>
       <div class="homeExtras"><button type="button" class="homeChip install" data-ys-install>앱 설치 안내</button><button type="button" class="homeChip" data-qr>수업용 QR·링크</button><button class="btn ghost" id="homeHistory">대전 기록</button><button class="btn ghost" id="homeCredits">제작 정보</button></div>
       <p id="storageStatus" class="storageNote" aria-live="polite">설정과 완료한 대전 기록은 이 브라우저에 저장돼요.</p>
@@ -292,16 +292,30 @@
     <button class="btn primary" value="aim" autofocus>계속 조준하기</button>
   </form>
 </dialog>
+<dialog id="shortBattleReplaceDialog" class="gameDialog" aria-labelledby="shortBattleReplaceTitle" aria-describedby="shortBattleReplaceBody">
+  <div class="dialogHead"><h2 id="shortBattleReplaceTitle">이어갈 활동이 있어요</h2><form method="dialog"><button class="btn ghost" value="cancel">닫기</button></form></div>
+  <p id="shortBattleReplaceBody"></p>
+  <form method="dialog" class="dialogActions">
+    <button class="btn ghost" value="replace">새 대전 시작</button>
+    <button class="btn primary" value="resume" autofocus>하던 활동 계속</button>
+  </form>
+</dialog>
 <dialog id="soloReplaceDialog" class="gameDialog" aria-labelledby="soloReplaceTitle" aria-describedby="soloReplaceBody">
   <div class="dialogHead"><h2 id="soloReplaceTitle">이어할 연습이 있어요</h2><form method="dialog"><button class="btn ghost" value="cancel">닫기</button></form></div>
   <p id="soloReplaceBody"></p>
+  <section id="soloOldestResult" hidden aria-labelledby="soloOldestTitle">
+    <h3 id="soloOldestTitle">이번 비교를 마치면 목록에서 빠질 기록</h3>
+    <p id="soloOldestSummary"></p><p id="soloOldestNote"></p>
+    <button type="button" id="soloOldestDownload" class="btn ghost">이 기록 그림으로 저장 (PNG)</button>
+    <p id="soloOldestStatus" role="status"></p>
+  </section>
   <form method="dialog" class="dialogActions">
     <button class="btn ghost" value="replace">새 연습 시작</button>
     <button class="btn primary" value="resume" autofocus>60° 이어하기</button>
   </form>
 </dialog>
 <dialog id="soloResultArchive" class="gameDialog" aria-labelledby="soloResultArchiveTitle">
-  <div class="dialogHead"><h2 id="soloResultArchiveTitle">최근 30°·60° 연습 결과</h2><button type="button" class="btn ghost" id="soloResultArchiveClose">닫기</button></div>
+  <div class="dialogHead"><h2 id="soloResultArchiveTitle">30°·60° 연습 기록 · 최근 3건</h2><button type="button" class="btn ghost" id="soloResultArchiveClose">닫기</button></div>
   <ul id="soloResultArchiveList"></ul>
 </dialog>
 <dialog id="lastShortBattleDialog" class="gameDialog" aria-labelledby="lastShortBattleTitle">

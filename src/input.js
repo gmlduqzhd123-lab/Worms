@@ -100,9 +100,9 @@ document.getElementById('practiceHome').addEventListener('click',returnToStart);
 document.getElementById('rematch').addEventListener('click',()=>{
   const battleSetup=beginnerBattle&&firstBattleShot
     ?{angle:firstBattleShot.angle,power:firstBattleShot.power}:firstBattleSetup;
+  if(beginnerBattle){startFirstBattle(firstBattleComparison,battleSetup);return}
   requestGameFullscreen();
-  startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,beginnerBattle,
-    battleComparison:firstBattleComparison,battleSetup,selectedMode:mode});
+  startGame({pairPractice:pairedLessonBattle,pairTurns:pairTurnLimit,selectedMode:mode});
 });
 document.getElementById('resultHome').addEventListener('click',returnToStart);
 document.getElementById('quitBtn').addEventListener('click',()=>{

@@ -273,7 +273,11 @@ function explainLessonFinding(rows,guess){
 function lessonComparison([a,b]){
   const heightDifference=cellTenths(a.height)-cellTenths(b.height);
   const distanceDifference=cellTenths(a.distance)-cellTenths(b.distance);
-  const height=heightDifference===0?'두 발의 높이가 같았어요':(heightDifference>0?a.angle:b.angle)+'°가 더 높았어요';
+  const muchHigher=Math.max(a.height,b.height)>=1.5*Math.min(a.height,b.height);
+  const height=heightDifference===0?'두 발의 높이가 같았어요':(heightDifference>0?a.angle:b.angle)+'°가 '+(muchHigher?'훨씬':'더')+' 높이 올라갔어요';
+  if(distanceDifference!==0&&Math.abs(distanceDifference)<=.05*Math.max(cellTenths(a.distance),cellTenths(b.distance))){
+    return '이번에는 '+height+'. 옆으로 간 거리는 비슷했어요.';
+  }
   const distance=distanceDifference===0?'가로 거리는 같았어요':
     (distanceDifference>0?a.angle:b.angle)+'°가 가로로 '+cells(Math.abs(distanceDifference)/10)+' 더 멀리 갔어요';
   return '이번 발사에서는 '+height+'. '+distance+'.';
@@ -293,14 +297,38 @@ function wrapResultText(pen,text){
   if(line)lines.push(line);
   return lines;
 }
-function drawResultFigure(surface,rows,note=null,pairReport=null){
+function drawLaunchAngles(pen,rows,left,top,bottom){
+  const width=960-left,height=bottom-top;
+  const directions=rows.map(({shot})=>shot.prediction.face??1);
+  const sameDirection=directions.every(face=>face===directions[0]);
+  const x=sameDirection?(directions[0]===1?left+22:936):left+width/2;
+  const y=bottom-10,length=Math.min(height-38,sameDirection?width-66:width/2-24);
+  pen.save();
+  pen.strokeStyle='#52758a';pen.lineWidth=1.5;
+  pen.beginPath();pen.moveTo(left,top);pen.lineTo(left,bottom+15);pen.stroke();
+  pen.textAlign='center';pen.fillStyle='#fff2c2';pen.font='800 23px system-ui';
+  pen.fillText('발사각 확대',left+width/2,top+19);
+  pen.strokeStyle='#acbfcc';pen.lineWidth=2;
+  pen.beginPath();pen.moveTo(left+12,y);pen.lineTo(944,y);pen.stroke();
+  pen.font='700 19px system-ui';pen.fillStyle='#c7dbe9';
+  pen.fillText('0°',sameDirection&&directions[0]===-1?left+22:934,y+23);
+  rows.forEach(({angle,style},i)=>{
+    const dx=directions[i]*Math.cos(angle*Math.PI/180),dy=-Math.sin(angle*Math.PI/180);
+    pen.strokeStyle=style.color;pen.fillStyle=style.color;pen.lineWidth=4;pen.setLineDash(style.dash);
+    pen.beginPath();pen.moveTo(x,y);pen.lineTo(x+dx*length,y+dy*length);pen.stroke();pen.setLineDash([]);
+    pen.font='800 22px system-ui';pen.textAlign=directions[i]===1?'left':'right';
+    pen.fillText(angle+'°',x+dx*length+directions[i]*5,y+dy*length+6);
+  });
+  pen.restore();
+}
+function drawResultFigure(surface,rows,note=null,pairReport=null,previewHeight=228){
   const preview=note===null&&!pairReport;
   surface.width=960;
   const pen=surface.getContext('2d');
   pen.font='600 20px system-ui';
   const pairLines=(pairReport?.turns??pairReport?.lines??[]).map(line=>wrapResultText(pen,line));
   const pairTextHeight=pairLines.reduce((height,lines)=>height+lines.length*26+10,0);
-  surface.height=preview?228:pairReport?635+pairTextHeight+(pairReport.map?138:0):555;
+  surface.height=preview?previewHeight:pairReport?635+pairTextHeight+(pairReport.map?138:0):555;
   pen.fillStyle='#0c2639';pen.fillRect(0,0,surface.width,surface.height);
   if(!preview){
     pen.fillStyle='#fff2c2';pen.font='800 28px system-ui';pen.fillText('조준! 각도왕 · '+(pairReport?'수업 결과 카드':'탄도 비교'),30,41);
@@ -308,31 +336,39 @@ function drawResultFigure(surface,rows,note=null,pairReport=null){
     if(rows.length===2)pen.fillText(lessonComparison(rows),30,98,900);
   }
 
-  const top=preview?37:rows.length===2?139:113,bottom=preview?164:295,start=46,span=820;
-  const baseY=Math.max(...rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y)));
-  const highY=Math.min(...rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y)));
-  const forwardX=(point,shot)=>(point.x-shot.origin.x)*(shot.prediction.face??1);
-  const maxX=Math.max(1,...rows.flatMap(({shot})=>shot.path.map(p=>forwardX(p,shot))));
-  const getX=(point,shot)=>start+forwardX(point,shot)/maxX*span;
-  const getY=(point,shot)=>bottom-(baseY-(point.y-shot.origin.y))/Math.max(1,baseY-highY)*(bottom-top);
+  const smallPlot=preview&&previewHeight<210;
+  const top=preview?(smallPlot?29:37):rows.length===2?139:113;
+  const bottom=preview?previewHeight-(smallPlot?32:64):295;
+  const angleInset=rows.length===2&&rows.every(row=>[30,60].includes(row.angle));
+  const right=angleInset?684:925,left=30;
+  const xs=rows.flatMap(({shot})=>shot.path.map(p=>p.x-shot.origin.x));
+  const ys=rows.flatMap(({shot})=>shot.path.map(p=>p.y-shot.origin.y));
+  const minX=Math.min(0,...xs),maxX=Math.max(0,...xs),minY=Math.min(0,...ys),maxY=Math.max(0,...ys);
+  const scale=Math.min((right-left-32)/Math.max(1,maxX-minX),(bottom-top)/Math.max(1,maxY-minY));
+  const start=(left+right-(minX+maxX)*scale)/2,ground=bottom-maxY*scale;
+  const getX=(point,shot)=>start+(point.x-shot.origin.x)*scale;
+  const getY=(point,shot)=>ground+(point.y-shot.origin.y)*scale;
   pen.strokeStyle='#6c8799';pen.lineWidth=1.5;pen.beginPath();
-  pen.moveTo(start,bottom);pen.lineTo(925,bottom);pen.stroke();
-  pen.fillStyle='#c7dbe9';pen.font=preview?'600 20px system-ui':'600 15px system-ui';pen.fillText('출발',start,bottom+22);
+  pen.moveTo(left,ground);pen.lineTo(right,ground);pen.stroke();
+  pen.fillStyle='#c7dbe9';pen.font=preview?'600 20px system-ui':'600 15px system-ui';pen.fillText('출발',start-14,bottom+22);
+  if(angleInset)drawLaunchAngles(pen,rows,712,top-20,bottom);
   rows.forEach(({shot,angle,peak,style},i)=>{
     const {color,dash,shape}=style;
     pen.strokeStyle=color;pen.lineWidth=4;pen.setLineDash(dash);
-    pen.beginPath();shot.path.forEach((point,j)=>j?pen.lineTo(getX(point,shot),getY(point,shot)):pen.moveTo(getX(point,shot),getY(point,shot)));
+    pen.beginPath();pen.moveTo(start,ground);
+    shot.path.forEach(point=>pen.lineTo(getX(point,shot),getY(point,shot)));
     pen.stroke();pen.setLineDash([]);
-    const x=getX(shot.impact,shot),y=getY(shot.impact,shot),labelX=Math.min(890,Math.max(90,x-25+i*45));
-    const labelY=bottom+(i?44:22);
+    const x=getX(shot.impact,shot),y=getY(shot.impact,shot);
+    const labelX=clamp(x+(smallPlot?(i?15:-110):-25+i*45),left+15,right-25);
+    const labelY=bottom+(!smallPlot&&i?44:22);
     pen.strokeStyle=color;pen.lineWidth=1.5;pen.beginPath();pen.moveTo(x,y);pen.lineTo(labelX,labelY-8);pen.stroke();
     pen.strokeStyle='#0c2639';pen.fillStyle=color;
     arcMarker(pen,x,y,shape,shape==='diamond'?9:5);
     pen.font=preview?'800 23px system-ui':'800 16px system-ui';
-    const endLabel=angle+'° 떨어진 곳';
-    pen.fillText(endLabel,Math.min(labelX+4,940-pen.measureText(endLabel).width),labelY);
-    const topLabel=angle+'° 가장 높은 곳';
-    const peakX=clamp(getX(peak,shot)+(i?18:-18),25,940-pen.measureText(topLabel).width),peakY=getY(peak,shot)-11;
+    const endLabel=angle+(smallPlot?'° 도착':'° 떨어진 곳');
+    pen.fillText(endLabel,Math.min(labelX+4,right-pen.measureText(endLabel).width),labelY);
+    const topLabel=angle+(smallPlot?'°':'° 가장 높은 곳');
+    const peakX=clamp(getX(peak,shot)+(i?18:-18),left,right-pen.measureText(topLabel).width),peakY=getY(peak,shot)-11;
     pen.lineWidth=5;pen.strokeText(topLabel,peakX,peakY);pen.fillText(topLabel,peakX,peakY);
   });
   if(!preview)rows.forEach(({angle,power,height,distance,style},i)=>{
@@ -364,10 +400,22 @@ function setSoloResultMenu(expanded){
 }
 function updateSoloResultViewport(){
   if(!practiceResult.open||!practiceResult.classList.contains('soloComparison'))return;
-  const width=window.visualViewport?.width??innerWidth,height=window.visualViewport?.height??innerHeight;
+  const height=window.visualViewport?.height??innerHeight;
   const editing=!observationGroup.hidden&&(document.activeElement===observationInput||document.activeElement===soloObservationDone);
-  practiceResult.classList.toggle('compactSoloResult',width<=620&&height<=390);
+  const compact=height<=450;
+  practiceResult.classList.toggle('compactSoloResult',compact);
   practiceResult.classList.toggle('editingSoloResult',editing&&height<=280);
+  if(!editing&&shownResult){
+    const figure=document.getElementById('trajectoryFigure');
+    let previewHeight=228;
+    if(compact){
+      const box=figure.getBoundingClientRect();
+      const room=Math.max(48,Math.floor(practiceResultScroll.getBoundingClientRect().bottom-box.top-practiceResultScroll.scrollTop-5));
+      figure.style.setProperty('--solo-chart-room',room+'px');
+      previewHeight=clamp(Math.floor(960*(room-2)/Math.max(1,box.width-2)),128,228);
+    }
+    if(figure.height!==previewHeight)drawResultFigure(figure,trajectoryRows(shownResult),null,null,previewHeight);
+  }
   if(!editing)return;
   const area=practiceResultScroll.getBoundingClientRect();
   const labelAndInput=observationGroup.getBoundingClientRect();
@@ -378,9 +426,11 @@ function updateSoloResultViewport(){
 function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false,reviewingPrevious=false,fromSoloArchive=false}={}){
   if(!result?.complete)return;
   shownResult=result;shownClassCard=classCard;
-  soloArchiveBack=fromSoloArchive?{reviewingPrevious}:null;
+  soloArchiveBack=fromSoloArchive?{reviewingPrevious,id:result.soloId}:null;
+  document.getElementById('practiceResultClose').textContent=fromSoloArchive?'기록 목록으로':'닫기';
   const pairReport=classCard?.report;
-  document.getElementById('practiceDownloadStatus').textContent=unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
+  document.getElementById('practiceDownloadStatus').textContent=result.archiveConflict?'다른 창에서 최근 기록이 바뀌었어요. 이번 비교는 그림으로 저장할 수 있어요.':
+    unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
   practiceResultScroll.scrollTop=0;
   const rows=trajectoryRows(result),summary=document.getElementById('trajectoryDetails');
   const soloComparison=!!result.firstPlay&&rows.length===2;
@@ -402,7 +452,9 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null,so
       distance.textContent=cells(row.distance);
     });
   }
-  drawResultFigure(document.getElementById('trajectoryFigure'),rows);
+  const figure=document.getElementById('trajectoryFigure');
+  drawResultFigure(figure,rows);
+  figure.setAttribute('aria-label',rows.map(({shot,angle})=>(shot.prediction.face===-1?'왼쪽':'오른쪽')+' '+angle+'° 발사 경로').join(', '));
   summary.hidden=soloComparison;
   summary.textContent=rows.map(row=>row.angle+'° · 가장 높은 곳 '+cells(row.height)+' · 옆으로 간 거리 '+cells(row.distance)+
     (row.matched?' · 예상한 곳에 떨어졌어요.':' · 예상한 곳과 떨어진 곳을 비교해요.')).join(' ');
@@ -571,7 +623,7 @@ practiceResult.addEventListener('close',()=>{
     const action=afterPracticeResult;
     afterPracticeResult=null;
     action();
-  }else if(archive)openSoloResultArchive(archive.reviewingPrevious);
+  }else if(archive)openSoloResultArchive(archive.reviewingPrevious,archive.id);
 });
 function finishSoloObservation(){
   if(!shownResult?.firstPlay||observationGroup.hidden)return;
