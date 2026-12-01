@@ -11,12 +11,15 @@ const classCardArchive=document.getElementById('classCardArchive');
 const lessonBegin=document.getElementById('lessonBegin');
 const observationInput=document.getElementById('practiceObservation');
 const observationGroup=document.getElementById('practiceObservationGroup');
+const soloObservationDone=document.getElementById('soloObservationDone');
+const soloObservationStatus=document.getElementById('soloObservationStatus');
 const soloObservationToggle=document.getElementById('soloObservationToggle');
 const practiceResultScroll=document.getElementById('practiceResultScroll');
 const soloResultMore=document.getElementById('soloResultMore');
 const previousTrack={color:'#e3bbff',dash:[5,6],shape:'diamond'};
 const currentTrack={color:'#72e4ff',dash:[],shape:'circle'};
 let openSharedLesson=false;
+let soloArchiveBack=null;
 let pairAfterClose=false,nextGroupAfterCard=false;
 let sharedLessonLink=false,sharedPairLimit=null,recentLesson=null,lessonStored=true;
 let recentClassCard=null,classCards=[],unstoredClassCards=new Set();
@@ -362,7 +365,7 @@ function setSoloResultMenu(expanded){
 function updateSoloResultViewport(){
   if(!practiceResult.open||!practiceResult.classList.contains('soloComparison'))return;
   const width=window.visualViewport?.width??innerWidth,height=window.visualViewport?.height??innerHeight;
-  const editing=document.activeElement===observationInput;
+  const editing=!observationGroup.hidden&&(document.activeElement===observationInput||document.activeElement===soloObservationDone);
   practiceResult.classList.toggle('compactSoloResult',width<=620&&height<=390);
   practiceResult.classList.toggle('editingSoloResult',editing&&height<=280);
   if(!editing)return;
@@ -372,9 +375,10 @@ function updateSoloResultViewport(){
   if(field.bottom>area.bottom-2)practiceResultScroll.scrollTop+=Math.ceil(field.bottom-area.bottom)+2;
   else if(field.top<area.top+2)practiceResultScroll.scrollTop-=Math.ceil(area.top-field.top)+2;
 }
-function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false,reviewingPrevious=false}={}){
+function showPracticeResult(result=practice,{quickReview=false,classCard=null,soloReview=false,reviewingPrevious=false,fromSoloArchive=false}={}){
   if(!result?.complete)return;
   shownResult=result;shownClassCard=classCard;
+  soloArchiveBack=fromSoloArchive?{reviewingPrevious}:null;
   const pairReport=classCard?.report;
   document.getElementById('practiceDownloadStatus').textContent=unstoredClassCards.has(classCard?.id)?'이 카드가 브라우저에 저장되지 않았어요. PNG로 남길 수 있어요.':'';
   practiceResultScroll.scrollTop=0;
@@ -418,6 +422,8 @@ function showPracticeResult(result=practice,{quickReview=false,classCard=null,so
     ?'짝 대전 '+sharedPairLimit+'차례 시작':'같은 기기에서 둘이 대전';
   observationGroup.hidden=quickReview||soloComparison;
   soloObservationToggle.hidden=quickReview||!soloComparison;
+  soloObservationDone.hidden=quickReview||!soloComparison;
+  soloObservationStatus.textContent='';
   soloObservationToggle.setAttribute('aria-expanded','false');
   soloObservationToggle.textContent=result.observation?'내가 발견한 점 보기':'내가 발견한 점 쓰기';
   document.getElementById('practiceResultFooter').hidden=quickReview;
@@ -521,9 +527,10 @@ document.getElementById('resultSoloBattle').addEventListener('click',()=>{
   practiceResult.close();
 });
 document.getElementById('resultRetryComparison').addEventListener('click',()=>{
-  const result=shownResult;
+  const result=shownResult,archive=soloArchiveBack;
   afterPracticeResult=()=>requestFreshSoloPlay({guide:false,
-    onCancel:()=>showPracticeResult(result,{soloReview:result!==practice})});
+    onCancel:()=>showPracticeResult(result,{soloReview:result!==practice,fromSoloArchive:!!archive,
+      reviewingPrevious:archive?.reviewingPrevious})});
   practiceResult.close();
 });
 document.getElementById('resultFinishLesson').addEventListener('click',()=>{
@@ -548,6 +555,8 @@ document.getElementById('cardNextGroup').addEventListener('click',()=>{
   practiceResult.close();
 });
 practiceResult.addEventListener('close',()=>{
+  const archive=soloArchiveBack;
+  soloArchiveBack=null;
   shownResult=null;shownClassCard=null;
   closeGameDialog();
   if(pairAfterClose){pairAfterClose=false;startPairBattle()}
@@ -562,21 +571,34 @@ practiceResult.addEventListener('close',()=>{
     const action=afterPracticeResult;
     afterPracticeResult=null;
     action();
-  }
+  }else if(archive)openSoloResultArchive(archive.reviewingPrevious);
 });
+function finishSoloObservation(){
+  if(!shownResult?.firstPlay||observationGroup.hidden)return;
+  shownResult.observation=observationInput.value;
+  const saved=saveSoloObservation(shownResult);
+  observationGroup.hidden=true;
+  soloObservationToggle.setAttribute('aria-expanded','false');
+  soloObservationToggle.textContent=shownResult.observation?'내가 발견한 점 보기':'내가 발견한 점 쓰기';
+  soloObservationStatus.textContent=saved?'저장됨':'이번 화면에 작성됨';
+  soloObservationToggle.focus({preventScroll:true});
+  updateSoloResultViewport();
+  practiceResultScroll.scrollTop=0;
+}
 soloObservationToggle.addEventListener('click',()=>{
   if(!shownResult)return;
-  const expanded=observationGroup.hidden;
-  observationGroup.hidden=!expanded;
-  soloObservationToggle.setAttribute('aria-expanded',String(expanded));
-  if(expanded){
-    soloObservationToggle.textContent='관찰 문장 접기';
-    observationInput.focus({preventScroll:true});
-  }else{
-    soloObservationToggle.textContent=shownResult.observation?'내가 발견한 점 보기':'내가 발견한 점 쓰기';
-    practiceResultScroll.scrollTop=0;
-    soloObservationToggle.focus({preventScroll:true});
-  }
+  if(!observationGroup.hidden){finishSoloObservation();return}
+  observationGroup.hidden=false;
+  soloObservationStatus.textContent='';
+  soloObservationToggle.setAttribute('aria-expanded','true');
+  soloObservationToggle.textContent='관찰 문장 접기';
+  observationInput.focus({preventScroll:true});
+});
+soloObservationDone.addEventListener('click',finishSoloObservation);
+observationInput.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.isComposing||event.keyCode===229||!shownResult?.firstPlay)return;
+  event.preventDefault();
+  finishSoloObservation();
 });
 soloResultMore.addEventListener('click',()=>setSoloResultMenu(soloResultMore.getAttribute('aria-expanded')!=='true'));
 observationInput.addEventListener('focus',updateSoloResultViewport);

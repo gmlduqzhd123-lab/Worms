@@ -18,7 +18,7 @@ function moveBody(w,dx,dy,stepUp=false){
   w.onGround=hitDown||pointBlocked(w.x,w.y+w.r+.2);return hitDown
 }
 function wormStep(w,dt){
-  if(!w.alive||practice?.duelPractice)return;const cw=current(),can=w===cw&&canMoveCurrent();
+  if(!w.alive||practice?.duelPractice||practice?.fixedOrigin)return;const cw=current(),can=w===cw&&canMoveCurrent();
   w.knockTime=Math.max(0,(w.knockTime||0)-dt);
   if(jetpack&&w===cw&&can){
     jetFuel-=dt;if(keys.a){w.vx-=.16;facing=-1}if(keys.d){w.vx+=.16;facing=1}

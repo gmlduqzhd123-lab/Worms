@@ -58,13 +58,15 @@ function requestPlayerEndTurn(){
 
 function startGame({training=false,previous=null,retryShot=null,lockedPower=null,startingAngle=null,lesson=null,returnCardId=null,
   pairPractice=false,pairTurns=4,restoredPair=null,selectedMode=null,firstPlay=false,firstStep=null,soloId=null,replaceDraftId=null,
-  beginnerBattle:shortBattle=false,battleComparison=null,battleSetup=null,battleField=null,duelPractice=null}={}){
+  beginnerBattle:shortBattle=false,battleComparison=null,battleSetup=null,battleField=null,battleSessionId=null,
+  battlePreviewPower=null,duelPractice=null}={}){
   const referenceShot=retryShot??previous;
+  const fixedOrigin=firstPlay?referenceShot?.origin:null;
   const shortField=duelPractice?.field??battleField;
   const fieldHeight=shortField?.height??(training?(referenceShot?.fieldHeight??(lesson?820:Math.max(820,Math.round(VH*1.18)))):null);
   if(firstPlay&&!soloId)soloId=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   practice=training?{fieldHeight,previous,lesson,returnCardId,observation:'',showPrevious:!!previous,lockedPower,
-    firstPlay,firstStep,soloId,replaceDraftId,duelPractice,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
+    firstPlay,firstStep,soloId,replaceDraftId,duelPractice,fixedOrigin,prediction:null,path:[],impact:null,completeAt:0,complete:false}:null;
   beginnerBattle=shortBattle;firstBattleNeedsReady=false;turnUsedWeapon=false;
   firstBattleTimeUp=false;firstBattleRetried=false;firstBattleSkipReason='';firstBattleShot=null;firstBattleReleaseUntil=0;
   firstBattleComparison=shortBattle?battleComparison:null;
@@ -90,6 +92,8 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   injuredWorms=[];injuryZoom=null;shotFocus=null;cameraShake=0;deploymentRetreatUntil=0;
   cpuWalk=null;cpuStatus='';resetBattleHints();
   if(training){matchId='';matchRecorded=false}else{if(!pairPractice&&!shortBattle)saveSettings();beginMatchRecord()}
+  firstBattleSessionId=shortBattle?(battleSessionId??matchId):duelPractice?.sessionId??null;
+  firstBattlePreviewPower=shortBattle?(battlePreviewPower??battleSetup?.power??FIRST_BATTLE_TARGET_POWER):duelPractice?.previewPower??null;
   stopSFX();ensureAudio();
   cameraZoom=1;overview=false;physicsAccumulator=0;combatTasks=[];pendingEmissions=0;turnWorm=null;turnEnding=false;attackCommitted=false;clearInput();aiBusy=false;
   mode=shortBattle?'cpu':pairPractice?'pvp':selectedMode??document.getElementById('mode').value;
@@ -115,9 +119,9 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
         team.worms=[bot];
       });
     }else if(training){
-      const startX=firstPlay?(referenceShot?.origin.x??WW/2):650;
+      const startX=firstPlay?(fixedOrigin?.x??WW/2):650;
       const bot=createWorm(0,0,startX);
-      bot.name='연습봇';bot.y=Math.round(WH*.7)-bot.r+.2;
+      bot.name='연습봇';bot.y=fixedOrigin?.y??Math.round(WH*.7)-bot.r+.2;
       teams[0].worms=[bot];teams[1].worms=[];
     }else{placeWorms(pairPractice?2:undefined);seedMines(initialMineCount)}
   }
@@ -139,6 +143,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
     last=performance.now();beginTurn(shortField?.facing);
   }else beginWormIntro();
   syncMobileOrientation();
+  if(firstBattleNeedsReady||duelPractice)saveShortBattleCheckpoint(shortBattle&&!battleSessionId);
 }
 
 function focusIntroWorm(){
@@ -206,7 +211,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 function returnToStart(){
   practice=null;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
-  firstBattleComparison=null;firstBattleSetup=null;
+  firstBattleComparison=null;firstBattleSetup=null;firstBattleSessionId=null;firstBattlePreviewPower=null;
   pairedLessonBattle=false;
   pairNeedsReady=false;
   document.getElementById('ui').classList.remove('practicing','comparing','pairedBattle');
@@ -219,7 +224,7 @@ function returnToStart(){
   projectiles=[];walkers=[];particles=[];explosions=[];damageLabels=[];injuredWorms=[];shotFocus=null;injuryZoom=null;rope=null;jetpack=false;deploymentRetreatUntil=0;retreatUntil=0;matchId='';matchRecorded=false;finishTarget();
   document.getElementById('wormIntro').hidden=true;document.getElementById('ui').classList.remove('introducing','aiming');document.getElementById('battleOptions').open=!isMobileDevice();
   document.getElementById('matchSummary').hidden=true;
-  clearTimeout(toast.t);clearTimeout(bigBanner.t);ui.toast.classList.remove('show');ui.banner.classList.remove('show');ui.overlay.style.display='flex';updateHUD();
+  clearTimeout(toast.t);clearTimeout(bigBanner.t);ui.toast.classList.remove('show');ui.banner.classList.remove('show');ui.overlay.style.display='flex';loadShortBattleCheckpoint();updateHUD();
   if(document.fullscreenElement||document.webkitFullscreenElement){try{const result=(document.exitFullscreen||document.webkitExitFullscreen)?.call(document);result?.catch(()=>{})}catch{}}
   focusFirstPlay();
 }
@@ -248,6 +253,7 @@ function finishGame(){
   const winner=matchWinner(),msg=winner===null?'무승부!':beginnerBattle?(winner===0?'내가 이겼어요!':'컴퓨터가 이겼어요!'):teams[winner].name+' 승리!';
   if(pairedLessonBattle){saveClassCard();clearPairCheckpoint(matchId)}
   recordMatchResult();
+  if(beginnerBattle)clearShortBattleCheckpoint(firstBattleSessionId);
   stopSFX();playSFX('victory');bigBanner(msg,2300);ui.turnLabel.textContent=msg;
   const finishedMatch=matchId;
   setTimeout(()=>{

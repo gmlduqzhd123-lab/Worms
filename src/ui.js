@@ -110,7 +110,7 @@ function sessionSaveText(detail=false){
   if(practice?.firstPlay){
     if(practice.saveConflict)return detail?'이 브라우저에서 다른 연습이 저장됐어요. 이번 첫 발은 이 화면에서 이어갈 수 있어요.':'이번 첫 발은 이 화면에서 이어하기';
     const draft=soloPlay.draft?.id===practice.soloId;
-    const completed=soloPlay.completed?.id===practice.soloId;
+    const completed=soloPlay.completed.some(record=>record.id===practice.soloId);
     if((draft||completed)&&!soloPlayStored)return detail?'이번 창에서 이어 볼 수 있어요.':'이번 창에서 이어하기';
     if(completed)return detail?'저장한 두 발의 결과는 시작 화면에서 다시 볼 수 있어요.':'저장됨 · 두 발 다시 보기';
     if(draft)return detail?'시작 화면에서 저장한 첫 발을 이어 60°로 쏠 수 있어요.':'30° 저장됨 · 60° 이어하기';
@@ -122,6 +122,13 @@ function sessionSaveText(detail=false){
   if(pairedLessonBattle)return pairStored&&recentPair?.id===matchId
     ?(detail?'마지막으로 저장된 준비 화면부터 각도 알아보기에서 이어할 수 있어요.':'준비 화면부터 이어하기')
     :(detail?'시작 화면으로 돌아가요. 이 활동의 준비 화면이 저장되지 않았어요.':'저장된 준비 화면이 없어요');
+  if((practice?.duelPractice||beginnerBattle)&&!gameOver){
+    if(shortBattleStored&&savedShortBattle?.id===firstBattleSessionId){
+      const phase=savedShortBattle.phase==='practice'?'시간 초과 연습':'대전 준비';
+      return detail?'시작 화면의 짧은 대전 이어하기에서 저장된 '+phase+'을 열 수 있어요.':'저장됨 · '+phase+'부터 이어하기';
+    }
+    return detail?'현재 진행은 이 화면에서 이어갈 수 있어요.':'이번 화면에서 이어하기';
+  }
   if(practice)return detail?'시작 화면으로 돌아가요. 이 연습은 끝나고, 결과 그림은 내려받을 수 있어요.':'연습 진행은 저장하지 않아요';
   return detail?'이 대전을 끝내고 시작 화면으로 돌아가요. 이 대전은 이어할 수 없어요. 설정과 완료한 대전 기록은 남아요.':'이 대전은 이어할 수 없어요';
 }
@@ -278,6 +285,9 @@ function updatePracticeHUD(angle){
   const guided=!!practice.lesson,second=!!practice.previous,duel=!!practice.duelPractice;
   setHUDFlag(document.getElementById('soloFlightLegend'),'hidden',!soloPowerIsFixed()||!canShowAimGuide());
   setHUDFlag(timeoutPracticeReturn,'hidden',!duel||paused||(!!practice.prediction&&!practice.complete));
+  const wrongDirection=duel&&!practice.prediction&&practiceTargetDirection()!==facing;
+  setHUDFlag(timeoutPracticeFace,'hidden',!wrongDirection||!canAimCurrent());
+  setHUDFlag(timeoutPracticeFace,'disabled',charging);
   let text;
   if(practice.complete){
     const {angle,power,end}=practice.prediction;
@@ -293,7 +303,7 @@ function updatePracticeHUD(angle){
     setHUDText(hud.practiceCompare,practice.firstPlay?'같은 힘으로 60° 준비':'같은 힘으로 '+nextPracticeAngle(angle)+'° 쏘기');
   }else if(practice.firstPlay)text=firstPracticePrompt();
   else if(practice.prediction)text='실제 포탄이 날아가는 모습을 보세요.';
-  else if(duel)text='연습 표적을 향해 힘을 모아 떼어요.';
+  else if(duel)text=wrongDirection?(practiceTargetDirection()>0?'표적은 오른쪽에 있어요.':'표적은 왼쪽에 있어요.'):'연습 표적을 향해 힘을 모아 떼어요.';
   else if(guided)text=second?'2/2 · 60° · 힘 35% 고정 · 발사 버튼을 눌러 보세요.':
     '1/2 · 힘 35% 고정 · 0° 수평선에서 조준선까지 몇 도인지 짐작해 봐요.';
   else if(practice.lockedPower!==null)text='힘 '+Math.round(practice.lockedPower*100)+'% 고정 · 발사해 두 탄도를 비교해 보세요.';

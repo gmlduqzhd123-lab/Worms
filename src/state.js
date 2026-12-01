@@ -20,6 +20,7 @@ let practice=null,firstChargeStarted=false;
 let beginnerBattle=false,firstBattleNeedsReady=false,turnUsedWeapon=false;
 let firstBattleTimeUp=false,firstBattleRetried=false,firstBattleSkipReason='',firstBattleReleaseUntil=0;
 let firstBattleShot=null,firstBattleComparison=null,firstBattleSetup=null;
+let firstBattleSessionId=null,firstBattlePreviewPower=null;
 let pairedLessonBattle=false,pairNeedsReady=false,pairLastShots=[null,null];
 let pairTurnShots=[],pairHistoryStart=1,pairMapField=null;
 let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=false;

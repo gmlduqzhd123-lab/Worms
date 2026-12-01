@@ -40,11 +40,14 @@ function beginMatchRecord(){matchId=globalThis.crypto?.randomUUID?.()||Date.now(
 function recordMatchResult(){
   if(matchRecorded)return;matchRecorded=true;
   const result={id:matchId||'session-'+Date.now(),savedAt:new Date().toISOString(),mode,difficulty,winner:matchWinner(),turns:turnNo,seconds:Math.max(0,Math.round((gameNow-matchStartedAt)/1000)),teams:teams.map(t=>({name:t.name.slice(0,40),hp:t.worms.reduce((n,w)=>n+(w.alive?w.hp:0),0),survivors:t.worms.filter(w=>w.alive).length}))};
+  if(beginnerBattle)result.shortBattle=recordShortBattleDetails();
+  if(!blockedStorageKeys.has(STORAGE_KEYS.results))loadResults();
   matchHistory=[result,...matchHistory.filter(r=>r.id!==result.id)].slice(0,30);writeSaved(STORAGE_KEYS.results,{version:1,matches:matchHistory});
   const summary=document.getElementById('matchSummary');summary.hidden=false;summary.textContent=result.turns+'턴 · '+formatDuration(result.seconds)+' · 남은 체력 '+result.teams.map(t=>t.name+' '+t.hp).join(' / ');renderHistory();
 }
 function formatDuration(seconds){return Math.floor(seconds/60)+'분 '+seconds%60+'초'}
 function renderHistory(){
+  updateShortBattleHome();
   const list=document.getElementById('historyList');list.replaceChildren();
   document.getElementById('exportHistory').disabled=!matchHistory.length;
   document.getElementById('clearHistory').disabled=!matchHistory.length&&!blockedStorageKeys.has(STORAGE_KEYS.results);
