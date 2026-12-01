@@ -57,6 +57,7 @@ async function verifySoloRecovery(page){
   pass('Solo mobile preview and comparison fit with both trajectories visible');
   await page.click('#resultSoloBattle');
   const targetPower=page.locator('#firstBattleExamplePower');
+  await targetPower.waitFor({state:'visible'});
   const slider=await targetPower.boundingBox();
   assert.ok(slider);
   await targetPower.tap({position:{x:slider.width-2,y:slider.height/2}});
