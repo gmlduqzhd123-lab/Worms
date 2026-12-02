@@ -92,9 +92,10 @@ function createBallistic(type,w,pwr,ang,face,target=null){
   return{type,x:w.x+Math.cos(rad)*face*16,y:w.y+Math.sin(rad)*16,
     vx:Math.cos(rad)*face*speed,vy:Math.sin(rad)*speed,r:rule.r,life:rule.life,bounce:rule.bounce||0,owner:w,target}
 }
-function startDirectShot(w,ang,power){
+function startDirectShot(w,ang,power,origin,face){
   if(!isDirectCpuBattle()||w.team!==0)return null;
-  directShot={angle:Math.round(-ang),power:Math.round(power*100),ownHP:teamHP(0),enemyHP:teamHP(1),landing:null};
+  directShot={angle:Math.round(-ang),power:Math.round(power*100),origin:{x:origin.x,y:origin.y},face,
+    ownHP:teamHP(0),enemyHP:teamHP(1),landing:null};
   return directShot;
 }
 function markDirectLanding(shot,x,y,event,hitTeam=null){
@@ -103,7 +104,7 @@ function markDirectLanding(shot,x,y,event,hitTeam=null){
 function spawnBallistic(type,w,pwr,ang,face,target=null){
   const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
   if(report)shot.pairReport=report;
-  shot.directReport=startDirectShot(w,ang,pwr);
+  shot.directReport=startDirectShot(w,ang,pwr,shot,face);
   if(beginnerBattle&&w.team===0){
     const opponent=nearestEnemy(w);
     firstBattleShot={angle:Math.round(-ang),power:Math.round(pwr*100),face,opponent,origin:{x:w.x,y:w.y},
@@ -170,16 +171,18 @@ function getShotPreview(){
   const {x,y,event}=trace.end;
   if(isDirectCpuBattle()&&balance&&['terrain','worm','fuse'].includes(event)){
     const {radius,damage}=balance;
-    const ally=teams[0].worms.some(bot=>bot.alive&&Math.round(damage*blastFalloff(dist(x,y,bot.x,bot.y),radius))>0);
-    value.blast={radius,ally};
+    const inBlast=bot=>bot.alive&&Math.round(damage*blastFalloff(dist(x,y,bot.x,bot.y),radius))>0;
+    const self=inBlast(w);
+    const ally=teams[w.team].worms.some(bot=>bot!==w&&inBlast(bot));
+    value.blast={radius,self,ally};
   }
   shotPreviewCache={key,value};return value;
 }
 function shootShotgun(w,pwr){
   turnUsedWeapon=true;
   const report=recordPairShot('shotgun',aim,pwr,w,facing);
-  const directReport=startDirectShot(w,aim,pwr);
   const trace=traceShotgun(w,pwr,aim,facing),{x,y}=trace.end,hit=trace.hit;
+  const directReport=startDirectShot(w,aim,pwr,trace.points[0],facing);
   if(report)report.landing={...trace.end};
   markDirectLanding(directReport,x,y,trace.end.event,hit?.team);
   rememberImpact(x,y);carve(x,y,15);burst(x,y,'#ffe3a0',9);if(hit)damage(hit,25,(hit.x-w.x>0?1:-1)*1.8,-1.4);shotgunRemain--;playSFX('shotgun');

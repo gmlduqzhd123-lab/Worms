@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="48">
+<meta name="wormfront-version" content="49">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -253,6 +253,8 @@
 <dialog id="lastDirectShotDialog" class="gameDialog" aria-labelledby="lastDirectShotTitle" aria-describedby="lastDirectShotResult lastDirectShotAngle">
   <h2 id="lastDirectShotTitle">지난 발</h2>
   <p id="lastDirectShotResult"></p>
+  <canvas id="lastDirectShotMap" class="shortBattleMap" width="540" height="112" role="img" aria-label="지난 발의 출발점과 도착점"></canvas>
+  <div class="shortBattleLegend"><span class="launchMark">출발점</span><span class="landingMark" id="lastDirectShotEnd">도착점</span><span id="lastDirectShotDirection"></span></div>
   <p id="lastDirectShotAngle"></p>
   <div class="dialogActions"><button type="button" class="btn primary" id="lastDirectShotClose">계속 조준하기</button></div>
 </dialog>

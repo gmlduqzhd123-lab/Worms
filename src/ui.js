@@ -278,7 +278,9 @@ function updateHUD(){
   const guideBattlePower=beginnerBattle&&aimPhase&&canFireCurrent();
   const lastPower=guideBattlePower?firstBattleSetup?.power:null;
   const guideTargetPower=guideBattlePower||!!(practice?.duelPractice&&canFireCurrent());
-  let powerReadout=usesPower?' · 힘 '+(selected==='shotgun'&&shotgunRemain===1?100:percent)+'%':'';
+  const secondShot=selected==='shotgun'&&shotgunRemain===1;
+  const powerLabel=directAim?(secondShot?'고정 힘':charging?'현재 힘':'미리보기 힘'):'힘';
+  let powerReadout=usesPower?' · '+powerLabel+' '+(secondShot?100:percent)+'%':'';
   if(guideTargetPower){
     powerReadout=' · 내 목표 '+firstBattlePreviewPower+'% · 현재 힘 '+percent+'%';
     if(Number.isFinite(lastPower)&&lastPower!==firstBattlePreviewPower){

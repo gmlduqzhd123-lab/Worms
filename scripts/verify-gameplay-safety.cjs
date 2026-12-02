@@ -72,8 +72,16 @@ async function verifyDirectShotFeedback(page){
    damage(shooter,1);
    for(let i=0;i<480&&!isCPU();i++)step();
    cancelCombat(aiTimer);nextTurn(0);step();
+   const map=document.getElementById('lastDirectShotMap');
+   const pixels=map.getContext('2d').getImageData(0,0,map.width,map.height).data;
+   let launchMarker=false,landingMarker=false;
+   for(let i=0;i<pixels.length;i+=4){
+     if(pixels[i]===255&&pixels[i+1]===173&&pixels[i+2]===156)launchMarker=true;
+     if(pixels[i]===255&&pixels[i+1]===228&&pixels[i+2]===155)landingMarker=true;
+   }
    return {shortPressBlocked,forecast:preview.hitTeam,resultText,next:directBattleHint(battlePhase()),
-     resultBeforeRetreat,recorded:lastDirectShot?.result,quickAngles:!simpleAngles.hidden};
+     resultBeforeRetreat,recorded:lastDirectShot?.result,quickAngles:!simpleAngles.hidden,
+     launch:lastDirectShot?.origin,forecastLaunch:preview.points[0],launchMarker,landingMarker};
  });
  assert.equal(result.shortPressBlocked,true);
  assert.equal(result.forecast,0);
@@ -82,6 +90,8 @@ async function verifyDirectShotFeedback(page){
  assert.match(result.recorded,/0° · 힘 12% · 아군에 맞았어요 · 내 팀 체력 −\d+/);
  assert.equal(result.recorded,result.resultBeforeRetreat);
  assert.equal(result.quickAngles,true);
+ assert.deepEqual(result.launch,result.forecastLaunch);
+ assert.ok(result.launchMarker&&result.landingMarker);
  pass('The shot preview identifies a friendly hit, and the next player turn recalls the actual result');
 }
 async function verifyBlastForecast(page){
@@ -97,17 +107,24 @@ async function verifyBlastForecast(page){
    const warning=getShotPreview();
    ally.x=710;
    const clear=getShotPreview();
+   shooter.x=520;
+   const ownRisk=getShotPreview();
+   updateHUD();
+   const ownHint=document.getElementById('battleHint').textContent;
+   shooter.x=320;
    ally.x=598;
    fireEnd();
    for(let i=0;i<120&&!directShot.landing;i++){
      gameNow+=FIXED_DT*1000;update(FIXED_DT,gameNow);
    }
-   return {event:warning.end.event,direct:warning.hitTeam,blast:warning.blast,clear:clear.blast?.ally,
+   return {event:warning.end.event,direct:warning.hitTeam,blast:warning.blast,clear:clear.blast?.ally,ownRisk:ownRisk.blast,ownHint,
      landing:directShot.landing?.event,allyDamage:100-ally.hp};
  });
  assert.equal(result.direct,null);
- assert.deepEqual(result.blast,{radius:58,ally:true});
+ assert.deepEqual(result.blast,{radius:58,self:false,ally:true});
  assert.equal(result.clear,false);
+ assert.deepEqual(result.ownRisk,{radius:58,self:true,ally:false});
+ assert.match(result.ownHint,/내 봇도 폭발에 맞을 수 있어요/);
  assert.equal(result.event,'terrain');
  assert.equal(result.landing,result.event);
  assert.ok(result.allyDamage>0);

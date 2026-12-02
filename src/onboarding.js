@@ -209,7 +209,55 @@ function describeDirectShot(shot){
   return shot.angle+'° · 힘 '+shot.power+'% · '+directLandingText(shot.landing)+
     (ownDamage?' · 내 팀 체력 −'+ownDamage:'')+(enemyDamage?' · 상대 체력 −'+enemyDamage:'');
 }
-function directBattleHint(phase){
+function renderDirectShotMap({origin,landing,face}){
+  const map=document.getElementById('lastDirectShotMap');
+  const pen=map.getContext('2d'),{width,height}=map;
+  const scale=Math.min((width-64)/Math.max(80,Math.abs(landing.x-origin.x)),
+    (height-44)/Math.max(48,Math.abs(landing.y-origin.y)));
+  const offsetX=width/2-(origin.x+landing.x)/2*scale;
+  const offsetY=height/2-(origin.y+landing.y)/2*scale;
+  const water=clamp(offsetY+waterY*scale,0,height);
+  pen.fillStyle='#234961';pen.fillRect(0,0,width,height);
+  pen.fillStyle='#16516c';pen.fillRect(0,water,width,height-water);
+  pen.save();pen.translate(offsetX,offsetY);pen.scale(scale,scale);pen.drawImage(terrain,0,0);pen.restore();
+
+  const startX=offsetX+origin.x*scale,startY=offsetY+origin.y*scale;
+  const tip=startX+face*18;
+  pen.strokeStyle='#ffad9c';pen.lineWidth=2;pen.beginPath();
+  pen.moveTo(startX,startY);pen.lineTo(tip,startY);
+  pen.lineTo(tip-face*5,startY-4);pen.moveTo(tip,startY);pen.lineTo(tip-face*5,startY+4);pen.stroke();
+  pen.fillStyle='#ffad9c';pen.beginPath();pen.arc(startX,startY,5,0,Math.PI*2);pen.fill();
+
+  const endX=offsetX+landing.x*scale,endY=offsetY+landing.y*scale;
+  const outside=landing.event==='bounds';
+  pen.strokeStyle='#ffe49b';pen.lineWidth=2.5;pen.beginPath();
+  if(outside){
+    pen.moveTo(endX-6,endY-6);pen.lineTo(endX+6,endY+6);
+    pen.moveTo(endX+6,endY-6);pen.lineTo(endX-6,endY+6);
+  }else{
+    pen.moveTo(endX,endY-8);pen.lineTo(endX+8,endY);
+    pen.lineTo(endX,endY+8);pen.lineTo(endX-8,endY);pen.closePath();
+  }
+  pen.stroke();
+  const endLabel=document.getElementById('lastDirectShotEnd');
+  setHUDText(endLabel,outside?'도착점 · 전장 밖':landing.event==='water'?'도착점 · 물':'도착점');
+  endLabel.classList.toggle('boundaryMark',outside);
+  const direction=face<0?'왼쪽 발사':'오른쪽 발사';
+  setHUDText(document.getElementById('lastDirectShotDirection'),direction);
+  setHUDAttribute(map,'aria-label','지난 발의 출발점과 도착점 · '+direction+' · '+directLandingText(landing));
+}
+function directWeaponHint(){
+  switch(fireActionLabel()){
+    case '발사':return '';
+    case '설치':return '설치를 한 번 누르고 물러나요.';
+    case '두 번째 발':return '두 번째 발을 한 번 눌러요.';
+    case '줄 걸기':return '땅을 향해 조준하고 줄 걸기를 한 번 눌러요.';
+    case '줄 놓기':return '줄 놓기를 누르면 내려와요.';
+    case '비행 끝내기':return '착지할 때 비행 끝내기를 눌러요.';
+    default:return weaponUses[selected]||'';
+  }
+}
+function directBattleHint(phase,trace=null){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
   const shot=directShot,landing=shot?.landing;
   if(landing&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
@@ -220,15 +268,23 @@ function directBattleHint(phase){
   if(overview&&playerAiming)return (finishingSoon?'곧 차례가 끝나요. ':'전체 보기 · ')+'내 봇으로 돌아가 조준해요.';
   if(!isCPU()&&phase.id==='charge'){
     const waitForCharge=directOpening&&!turnUsedWeapon&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS;
-    const guide=finishingSoon?'시간이 끝나기 전에 떼면 발사돼요':
-      waitForCharge?'조금 더 누르고 있어요':'점선이 원하는 곳을 가리킬 때 떼어요';
-    return guide+(hasHeldFirePointer()?' · 버튼 밖에서 떼면 취소.':'.');
+    let guide='점선이 원하는 곳을 가리킬 때 떼어요';
+    if(trace){
+      const x=screenX(trace.end.x)*cameraZoom,y=screenY(trace.end.y)*cameraZoom;
+      if(trace.end.event==='bounds')guide='전장 밖으로 나갈 수 있어요';
+      else if(!previewFit&&(x<0||x>VW||y<0||y>VH))guide='도착점이 화면 밖이에요. 날아갈 길 보기를 눌러요';
+    }
+    if(waitForCharge)guide='조금 더 누르고 있어요';
+    if(finishingSoon)guide='시간이 끝나기 전에 떼면 발사돼요';
+    return guide+(hasHeldFirePointer()?' · 버튼 밖에서 떼면 취소.':' · Esc로 취소.');
   }
-  if(playerAiming&&finishingSoon){
-    if(aimPresetNeedsConfirm())return 'Enter로 조준을 끝내요. 시간이 얼마 남지 않았어요.';
-    return '곧 차례가 끝나요. 시간 안에 눌렀다 떼어요.';
+  if(playerAiming){
+    if(aimPresetNeedsConfirm())return finishingSoon?'Enter로 조준을 끝내요. 시간이 얼마 남지 않았어요.':'각도를 고른 뒤 Enter로 조준을 끝내요.';
+    if(targetMode)return finishingSoon?'곧 차례가 끝나요. 목표를 골라요.':'';
+    const instruction=directWeaponHint();
+    if(instruction)return (finishingSoon?'곧 차례가 끝나요. ':'')+instruction;
+    if(finishingSoon)return '곧 차례가 끝나요. 시간 안에 눌렀다 떼어요.';
   }
-  if(playerAiming&&aimPresetNeedsConfirm())return '각도를 고른 뒤 Enter로 조준을 끝내요.';
   const notice=directTurnNotice?.until>gameNow?directTurnNotice.text:'';
   if(playerAiming&&lastDirectShot&&gameNow-turnStart<4500){
     const last=lastDirectShot;
@@ -242,8 +298,14 @@ function directBattleHint(phase){
   const fire=isMobileDevice()?'발사 버튼을':'스페이스바를';
   if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
   if(directOpening.shortPressUntil>gameNow)return '꾹 눌러야 힘이 차요.';
-  if(directOpening.aimed)return fire+' 꾹 눌러 힘을 모아요.';
-  if(directOpening.moved)return '움직였어요 · 낮게 30° 또는 높게 60°를 골라요.';
+  const firingHint=fire+' 꾹 눌러 힘을 모아요.';
+  if(directOpening.moved){
+    const bot=current(),enemy=nearestEnemy(bot);
+    const direction=(facing<0?'왼쪽':'오른쪽')+'을 향해요.';
+    if(enemy&&(enemy.x-bot.x)*facing<0)return direction+' 방향 바꾸기로 돌 수 있어요.';
+    return direction+' '+(directOpening.aimed?firingHint:'30° 또는 60°를 골라요.');
+  }
+  if(directOpening.aimed)return firingHint;
   return isMobileDevice()?'화살표를 꾹 눌러 이동해 봐요.':'← 또는 → 키로 이동해 봐요.';
 }
 function updateBattleHint(phase){
@@ -258,13 +320,16 @@ function updateBattleHint(phase){
     }
   }
   const normal=gameNow<battleHintUntil&&['aim','practice'].includes(phase.id);
-  const openingHint=directBattleHint(phase);
+  const trace=isDirectCpuBattle()&&['aim','charge'].includes(phase.id)?getShotPreview():null;
+  const openingHint=directBattleHint(phase,trace);
   const nearby=openingHint&&normal&&directOpening&&turnLeft>10
     ?{mine:'감응타일 조심',water:'물 조심',crate:'상자가 가까워요'}[battleHintKey]:null;
   const base=openingHint?(openingHint+(nearby?' · '+nearby:'')):normal?battleHintText:'';
-  const trace=isDirectCpuBattle()&&['aim','charge'].includes(phase.id)?getShotPreview():null;
-  const ally=trace?.hitTeam===0?'아군에게 닿을 수 있어요.':trace?.blast?.ally?'터지는 범위 안에 아군이 있어요.':'';
-  const message=ally?(base?base.replace(/\.$/,'')+' · ':'')+ally:base;
+  const self=trace?.blast?.self,ally=trace?.blast?.ally;
+  const warning=trace?.hitTeam===0?(self?'아군에게 닿고 내 봇도 폭발에 맞을 수 있어요.':'아군에게 닿을 수 있어요.'):
+    self?(ally?'내 봇과 아군이 폭발에 맞을 수 있어요.':'내 봇도 폭발에 맞을 수 있어요.'):
+    ally?'터지는 범위 안에 아군이 있어요.':'';
+  const message=warning?(base?base.replace(/\.$/,'')+' · ':'')+warning:base;
   setHUDFlag(battleHint,'hidden',!message);
   if(message)setHUDText(battleHint,message);
 }

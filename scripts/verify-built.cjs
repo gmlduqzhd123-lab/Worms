@@ -54,6 +54,8 @@ async function verifyQuickBattle(page,name,touch){
   assert.match(await page.locator('#battleHint').innerText(),/Enter로 조준을 끝내요/);
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement===canvas&&aim===-45),true);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#pairSkipDialog').isVisible(),false);
   await page.click('#aimDetailsBtn');
   await page.click('#overviewBtn');
   await page.evaluate(()=>panCamera(30,10));
@@ -77,6 +79,18 @@ async function verifyQuickBattle(page,name,touch){
   await page.waitForFunction(()=>charging&&gameNow-chargeAt>=180,undefined,{timeout:3500});
   await page.mouse.move(fire.x-16,y);await page.mouse.up();
   assert.equal(await page.evaluate(()=>charging||turnUsedWeapon||projectiles.length>0),false);
+  assert.match(await page.locator('#battleHint').innerText(),/발사를 취소했어요/);
+  assert.match(await page.locator('#aimReadout').innerText(),/미리보기 힘 12%/);
+  await page.locator('#game').focus();await page.keyboard.down('Space');
+  await page.waitForFunction(()=>charging&&shotPower()>=.25,undefined,{timeout:3500});
+  const chargeStarted=await page.evaluate(()=>chargeAt);
+  await page.click('#previewFitBtn');
+  assert.equal(await page.evaluate(at=>previewFit&&charging&&chargeAt===at,chargeStarted),true);
+  assert.match(await page.locator('#aimReadout').innerText(),/현재 힘/);
+  await page.click('#followBtn');
+  assert.equal(await page.evaluate(at=>!previewFit&&charging&&chargeAt===at,chargeStarted),true);
+  await page.keyboard.press('Escape');await page.keyboard.up('Space');
+  assert.equal(await page.evaluate(()=>charging||paused||turnUsedWeapon),false);
   assert.match(await page.locator('#battleHint').innerText(),/발사를 취소했어요/);
   await page.evaluate(()=>{turnStart=gameNow-(turnSec-2)*1000});
   await page.waitForFunction(()=>document.getElementById('battleHint').textContent.includes('시간 안에 눌렀다 떼어요'));

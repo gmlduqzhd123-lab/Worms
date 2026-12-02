@@ -41,8 +41,14 @@ addEventListener('keydown',e=>{
   if((k==='ArrowRight'||k==='d')&&moveFirstPractice(1))return;
   if(!paused&&(e.key==='w'||e.key==='W'))jump();
   if(e.key===' ')fireStart();
-  if(e.key==='Escape'){if(targetMode)cancelTargetSelection();else setPaused(!paused)}
-  if(e.key==='Enter'&&canEndCurrentTurn()){e.preventDefault();requestPlayerEndTurn()}
+  if(e.key==='Escape'){
+    if(isDirectCpuBattle()&&charging){clearInput();announceCancelledCharge()}
+    else if(targetMode)cancelTargetSelection();
+    else setPaused(!paused);
+  }
+  if(e.key==='Enter'&&canEndCurrentTurn()&&(!isDirectCpuBattle()||turnNo>1)){
+    e.preventDefault();requestPlayerEndTurn();
+  }
   if(e.key==='c'||e.key==='C')followWorm();if(e.key==='m'||e.key==='M')toggleOverview();if(e.key==='+'||e.key==='=')setCameraZoom(cameraZoom*1.2);if(e.key==='-')setCameraZoom(cameraZoom/1.2);
   if(['1','2','3','4','5','6','7','8','9'].includes(e.key))selectWeapon(['bazooka','grenade','shotgun','banana','sacred','cluster','homing','mortar','airstrike'][+e.key-1])
 });
@@ -82,7 +88,29 @@ mini.addEventListener('pointerdown',e=>{const r=mini.getBoundingClientRect();foc
 document.getElementById('zoomIn').addEventListener('click',()=>setCameraZoom(cameraZoom*1.2));
 document.getElementById('zoomOut').addEventListener('click',()=>setCameraZoom(cameraZoom/1.2));
 document.getElementById('overviewBtn').addEventListener('click',toggleOverview);
-document.getElementById('followBtn').addEventListener('click',followWorm);
+function bindViewButton(button,changeView){
+  let heldTouch=null,handledTouch=null;
+  button.addEventListener('pointerdown',e=>{
+    handledTouch=null;
+    if(!isDirectCpuBattle()||!charging)return;
+    e.preventDefault();
+    if(e.pointerType==='touch')heldTouch=e.pointerId;
+  });
+  button.addEventListener('pointerup',e=>{
+    if(heldTouch!==e.pointerId)return;
+    heldTouch=null;
+    if(!button.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
+    // Touch can change the view even when the browser does not generate a click.
+    handledTouch=e.pointerId;
+    changeView();
+  });
+  button.addEventListener('pointercancel',e=>{if(heldTouch===e.pointerId)heldTouch=null});
+  button.addEventListener('click',e=>{
+    if(e.detail>0&&handledTouch!==null&&(e.pointerId===handledTouch||e.pointerId===undefined))return;
+    changeView();
+  });
+}
+bindViewButton(document.getElementById('followBtn'),followWorm);
 document.getElementById('endTurnBtn').addEventListener('click',requestPlayerEndTurn);
 document.getElementById('targetCancel').addEventListener('click',cancelTargetSelection);
 
@@ -139,7 +167,7 @@ aimPreset.addEventListener('change',()=>{
   const returnFocus=aimPresetPointer==='mouse';
   if(aimPreset.value!=='custom'&&setAimElevation(Number(aimPreset.value))&&returnFocus)canvas.focus({preventScroll:true});
 });
-document.getElementById('previewFitBtn').addEventListener('click',togglePreviewFit);
+bindViewButton(hud.preview,togglePreviewFit);
 document.getElementById('aimDetailsBtn').addEventListener('click',e=>{
   if(!isDirectCpuBattle()||!canShowAimGuide()||charging)return;
   directAimDetailed=!directAimDetailed;
@@ -168,6 +196,10 @@ lastDirectShotDialog.addEventListener('close',()=>{
 });
 const heldControls=new Map();
 function hasHeldFirePointer(){return [...heldControls.values()].includes('fire')}
+function announceCancelledCharge(){
+  announceDirectTurn('발사를 취소했어요. 다시 쏠 수 있어요.');
+  updateHUD();
+}
 function controlKey(action){return{left:'a',right:'d',aimup:'ArrowUp',aimdown:'ArrowDown',rise:'w',descend:'s',ropein:'w',ropeout:'s'}[action]}
 function syncHeldKeys(){for(const k of ['a','d','ArrowUp','ArrowDown','w','s'])keys[k]=[...heldControls.values()].some(a=>controlKey(a)===k)}
 document.querySelectorAll('.ctrl').forEach(btn=>{
@@ -191,8 +223,8 @@ document.querySelectorAll('.ctrl').forEach(btn=>{
     if(!cancelled&&!outside){fireEnd();return}
     charging=false;
     ui.powerBox.classList.remove('show');
-    if(!cancelled)announceDirectTurn('발사를 취소했어요. 다시 쏠 수 있어요.');
-    updateHUD();
+    if(cancelled)updateHUD();
+    else announceCancelledCharge();
   }
   btn.addEventListener('pointerup',e=>release(e,false));btn.addEventListener('pointercancel',e=>release(e,true));btn.addEventListener('lostpointercapture',e=>release(e,true));
 });

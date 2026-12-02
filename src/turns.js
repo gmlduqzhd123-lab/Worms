@@ -276,7 +276,10 @@ function nextTurn(delay=900){
     if(combatUnsettled()||presentationPending()){scheduleCombat(handoff,100);return}
     if((pairedLessonBattle&&turnNo>=pairTurnLimit)||(beginnerBattle&&turnNo>=FIRST_BATTLE_TURNS)){finishGame();return}
     if(isDirectCpuBattle()){
-      if(!isCPU()&&directShot?.landing)lastDirectShot={...directShot,result:directShot.result??describeDirectShot(directShot)};
+      if(!isCPU()&&directShot?.landing){
+        lastDirectShot={...directShot,result:directShot.result??describeDirectShot(directShot)};
+        renderDirectShotMap(lastDirectShot);
+      }
       if(isCPU()&&!turnUsedWeapon)announceDirectTurn('컴퓨터가 이번 차례를 넘겼어요.');
     }
     activeIdx[activeTeam]=(activeIdx[activeTeam]+1)%teams[activeTeam].worms.length;activeTeam=1-activeTeam;beginTurn()

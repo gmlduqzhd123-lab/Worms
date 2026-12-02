@@ -59,9 +59,9 @@ function drawTrajectory(){
   const trace=getShotPreview();if(!trace)return;
   ctx.save();
   if(trace.blast){
-    const {radius,ally}=trace.blast;
-    ctx.fillStyle=ally?'rgba(255,120,100,.22)':'rgba(255,214,120,.13)';
-    ctx.strokeStyle=ally?'#ffab98':'#ffd884';
+    const {radius,self,ally}=trace.blast;
+    ctx.fillStyle=self||ally?'rgba(255,120,100,.22)':'rgba(255,214,120,.13)';
+    ctx.strokeStyle=self||ally?'#ffab98':'#ffd884';
     ctx.lineWidth=1.8/cameraZoom;ctx.setLineDash([4/cameraZoom,3/cameraZoom]);
     ctx.beginPath();ctx.arc(screenX(trace.end.x),screenY(trace.end.y),radius,0,Math.PI*2);
     ctx.fill();ctx.stroke();
@@ -86,7 +86,8 @@ function drawTrajectory(){
   ctx.restore();
   ctx.font='700 10px system-ui';
   const label={water:'물에 닿을 곳',bounds:'전장 밖',range:'가장 먼 곳',anchor:'줄이 걸릴 곳',worm:'맞을 곳',fuse:'터질 곳',terrain:'떨어질 곳',limit:'예상 경로 끝'}[trace.end.event]||'도착할 곳';
-  const contact=isDirectCpuBattle()&&trace.hitTeam===0?'아군에 닿을 곳':trace.blast?.ally?'아군 폭발 위험':label;
+  const contact=isDirectCpuBattle()&&trace.hitTeam===0?'아군에 닿을 곳':
+    trace.blast?.self?(trace.blast.ally?'내 팀 폭발 위험':'내 봇 폭발 위험'):trace.blast?.ally?'아군 폭발 위험':label;
   const text=(outside?'화면 밖 · ':'')+contact,width=Math.min(VW-24,ctx.measureText(text).width+18);
   const position=trajectoryLabelPosition(x,y,width,area?top+10:93,area?bottom-10:VH-149);
   if(position){
