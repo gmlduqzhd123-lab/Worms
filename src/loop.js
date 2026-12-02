@@ -13,11 +13,20 @@ function update(dt,ts){
       if(beginnerBattle&&activeTeam===0&&!turnUsedWeapon){
         if(charging&&!firstBattleReleaseUntil)firstBattleReleaseUntil=ts+FIRST_BATTLE_RELEASE_MS;
         if(!charging||ts>=firstBattleReleaseUntil){stopFirstBattleClock();return}
-      }else nextTurn(isCPU()?0:600);
+      }else{
+        if(directOpening&&!turnUsedWeapon)announceDirectTurn('시간이 다 되어 컴퓨터 차례예요.');
+        nextTurn(isCPU()?0:600);
+      }
     }
   }
   if(retreatUntil>0&&ts>=retreatUntil){retreatUntil=0;nextTurn(0)}
-  if(!practice?.lesson&&!usesSimpleAngles()&&canAimCurrent()&&!keys.Shift){aim=Math.round(aim);if(keys.ArrowUp)aim=clamp(aim-1,-90,13);if(keys.ArrowDown)aim=clamp(aim+1,-90,13)}
+  if(!practice?.lesson&&!usesSimpleAngles()&&canAimCurrent()&&!keys.Shift){
+    const before=aim;
+    aim=Math.round(aim);
+    if(keys.ArrowUp)aim=clamp(aim-1,-90,13);
+    if(keys.ArrowDown)aim=clamp(aim+1,-90,13);
+    if(directOpening&&aim!==before)directOpening.aimed=true;
+  }
   if(keys.z&&!isCPU())panCamera(-6,0)
   if(keys.x&&!isCPU())panCamera(6,0)
 

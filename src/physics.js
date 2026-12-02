@@ -38,6 +38,13 @@ function wormStep(w,dt){
     if(can&&!knocked){if(keys.a||keys.ArrowLeft){w.vx-=MOVE*.11;facing=-1}if(keys.d||keys.ArrowRight){w.vx+=MOVE*.11;facing=1}}
     w.vx*=knocked||!wasGround?.985:.82;w.vx=clamp(w.vx,knocked||!wasGround?-12:-MOVE,knocked||!wasGround?12:MOVE);w.vy=Math.min(FALLMAX,w.vy+G);
     const impact=w.vy,oldX=w.x,landed=moveBody(w,w.vx,w.vy,wasGround&&!knocked);
+    if(can&&!knocked&&directOpening&&!directOpening.moved&&Math.abs(w.x-directOpening.x)>=6){
+      directOpening.moved=true;
+      if(initialBattleView&&!previewFit&&!overview){
+        initialBattleView=false;
+        cameraZoom=Math.max(.72,cameraZoom);camera.manualUntil=0;focusOn(w.x,w.y,true);
+      }
+    }
     if(landed){w.jumpState=0;if(!wasGround&&impact>1.4)playSFX('land');if(impact>6.25){const hp=w.hp;damage(w,(impact-6.25)*9.5);if(hp-w.hp>8)toast(`${w.name} · 떨어져서 체력 −${hp-w.hp}`,1800)}}
     if(w.onGround&&wasGround&&!knocked&&Math.abs(w.x-oldX)>.2&&gameNow-(w.stepSoundAt??-Infinity)>190){w.stepSoundAt=gameNow;playSFX('step')}
   }

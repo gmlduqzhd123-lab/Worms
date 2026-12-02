@@ -12,7 +12,7 @@ async function fixture(page){await page.evaluate(()=>{
 async function verifyCpuTurns(page){
  await fixture(page);
  const attack=await page.evaluate(()=>{
-   mode='cpu';activeTeam=1;beginTurn();
+   mode='cpu';selectWeapon('shotgun');activeTeam=1;beginTurn();
    const start=turnStart,initial=turnLeft;
    let fired=null,handoff=null;
    for(let i=0;i<720&&isCPU();i++){
@@ -23,15 +23,16 @@ async function verifyCpuTurns(page){
        unsettled:combatUnsettled(),presenting:presentationPending(),at:gameNow
      };
    }
-   return {initial,fired,handoff,nextTeam:activeTeam,gap:handoff&&turnStart-handoff.at};
+   return {initial,fired,handoff,nextTeam:activeTeam,nextWeapon:selected,gap:handoff&&turnStart-handoff.at};
  });
  assert.equal(attack.initial,5);
  assert.ok(attack.fired>0&&attack.fired<5000,JSON.stringify(attack));
  assert.equal(attack.handoff?.unsettled,false);
  assert.equal(attack.handoff.presenting,false);
  assert.equal(attack.nextTeam,0);
+ assert.equal(attack.nextWeapon,'shotgun');
  assert.ok(attack.gap>=0&&attack.gap<=17,JSON.stringify(attack));
- pass('CPU fires within five seconds and hands back control immediately after effects');
+ pass('CPU fires within five seconds and hands back control with the chosen player weapon');
 
  await fixture(page);
  const deadline=await page.evaluate(()=>{
@@ -46,9 +47,9 @@ async function verifyCpuTurns(page){
    const skipped=turnEnding&&turnLeft===0&&!turnUsedWeapon&&projectiles.length===0;
    gameNow+=FIXED_DT*1000;
    update(FIXED_DT,gameNow);
-   return {scheduled,skipped,playerControls:canMoveCurrent()};
+   return {scheduled,skipped,playerControls:canMoveCurrent(),notice:directTurnNotice?.text};
  });
- assert.deepEqual(deadline,{scheduled:5150,skipped:true,playerControls:true});
+ assert.deepEqual(deadline,{scheduled:5150,skipped:true,playerControls:true,notice:'컴퓨터가 이번 차례를 넘겼어요.'});
  pass('A delayed CPU firing task misses its deadline and passes without attacking');
 }
 (async()=>{

@@ -27,6 +27,7 @@ let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=fals
 const CPU_PLAYER_TURN_SECONDS=60,CPU_TURN_SECONDS=5;
 let activeTeam=0,activeIdx=[0,0],turnSec=45,turnLeft=45,turnStart=0,turnLocked=false,turnNo=0,sdAt=20,sudden=false;
 let selected='bazooka',aim=-45,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
+let playerWeapon='bazooka',directOpening=null,directShot=null,directTurnNotice=null;
 let targetMode=null,targetPoint=null,shotgunRemain=0,rope=null,jetpack=false,jetFuel=0;
 let projectiles=[],particles=[],explosions=[],damageLabels=[],mines=[],crates=[],girders=[],clouds=[],walkers=[];
 let worldTime=0,last=performance.now(),cameraShake=0,crateRate=.58,initialMineCount=10;
@@ -98,7 +99,13 @@ function lerp(a,b,t){return a+(b-a)*t}
 function dist(a,b,c,d){return Math.hypot(c-a,d-b)}
 function screenX(x){return x-camera.x}
 function screenY(y){return y-camera.y}
-function setAimElevation(degrees){if(practice?.lesson||firstBattleReleaseUntil||!canShowAimGuide()||!Number.isFinite(degrees))return false;aim=-clamp(Math.round(degrees),-13,90);updateHUD();return true}
+function setAimElevation(degrees){
+  if(practice?.lesson||firstBattleReleaseUntil||!canShowAimGuide()||!Number.isFinite(degrees))return false;
+  aim=-clamp(Math.round(degrees),-13,90);
+  if(directOpening)directOpening.aimed=true;
+  updateHUD();
+  return true;
+}
 function nudgeAim(degrees){if(usesSimpleAngles())return false;return setAimElevation(Math.round(-aim)+degrees)}
 function viewportPoint(sx,sy){const r=canvas.getBoundingClientRect();return{x:sx-r.left,y:sy-r.top}}
 function worldFromScreen(sx,sy){const p=viewportPoint(sx,sy);return{x:p.x/cameraZoom+camera.x,y:p.y/cameraZoom+camera.y}}

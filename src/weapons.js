@@ -1,7 +1,12 @@
 'use strict';
 
 function canSelectWeapon(){return !practice&&!beginnerBattle&&canAimCurrent()&&!charging&&shotgunRemain===0}
-function selectWeapon(id){if(!canSelectWeapon()||!canUseWeapon(id))return;selected=id;finishTarget();updateHUD()}
+function selectWeapon(id){
+  if(!canSelectWeapon()||!canUseWeapon(id))return;
+  selected=id;
+  if(isDirectCpuBattle())playerWeapon=id;
+  finishTarget();updateHUD();
+}
 function hasAmmo(id){return !limited.includes(id)||teams[activeTeam].ammo[id]>0}
 function canUseWeapon(id){return hasAmmo(id)||(id==='jetpack'&&jetpack)}
 function spend(id){if(limited.includes(id))teams[activeTeam].ammo[id]--}
@@ -76,9 +81,18 @@ function createBallistic(type,w,pwr,ang,face,target=null){
   return{type,x:w.x+Math.cos(rad)*face*16,y:w.y+Math.sin(rad)*16,
     vx:Math.cos(rad)*face*speed,vy:Math.sin(rad)*speed,r:rule.r,life:rule.life,bounce:rule.bounce||0,owner:w,target}
 }
+function startDirectShot(w,ang,power){
+  if(!isDirectCpuBattle()||w.team!==0)return null;
+  directShot={angle:Math.round(-ang),power:Math.round(power*100),enemyHP:teamHP(1),landing:null};
+  return directShot;
+}
+function markDirectLanding(shot,x,y,event){
+  if(shot)shot.landing={x,y,event,at:gameNow};
+}
 function spawnBallistic(type,w,pwr,ang,face,target=null){
   const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
   if(report)shot.pairReport=report;
+  shot.directReport=startDirectShot(w,ang,pwr);
   if(beginnerBattle&&w.team===0){
     const opponent=nearestEnemy(w);
     firstBattleShot={angle:Math.round(-ang),power:Math.round(pwr*100),face,opponent,origin:{x:w.x,y:w.y},
@@ -143,8 +157,10 @@ function getShotPreview(){
 function shootShotgun(w,pwr){
   turnUsedWeapon=true;
   const report=recordPairShot('shotgun',aim,pwr,w,facing);
+  const directReport=startDirectShot(w,aim,pwr);
   const trace=traceShotgun(w,pwr,aim,facing),{x,y}=trace.end,hit=trace.hit;
   if(report)report.landing={...trace.end};
+  markDirectLanding(directReport,x,y,trace.end.event);
   rememberImpact(x,y);carve(x,y,15);burst(x,y,'#ffe3a0',9);if(hit)damage(hit,25,(hit.x-w.x>0?1:-1)*1.8,-1.4);shotgunRemain--;playSFX('shotgun');
   if(shotgunRemain>0){toast('확산포 한 발 남았어요.',1400);updateHUD()}else startRetreat(2.6);
 }
@@ -232,6 +248,7 @@ function projectileStep(p,dt){
   }
   const bounces=p.bounce,event=advanceBallistic(p,dt);if(p.bounce<bounces)playSFX('bounce');if(!event)return false;
   if(p.pairReport)p.pairReport.landing={x:p.x,y:p.y,event};
+  markDirectLanding(p.directReport,p.x,p.y,event);
   const firstReport=p.firstBattleReport,opponent=firstReport?.opponent,hpBefore=opponent?.hp;
   if(firstReport){
     firstReport.event=event;

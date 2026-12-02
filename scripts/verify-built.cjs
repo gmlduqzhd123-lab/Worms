@@ -40,6 +40,15 @@ async function verifyQuickBattle(page,name,touch){
     mode,activeTeam,turnNo,canMove:canMoveCurrent(),intro:!!wormIntro,practice:!!practice
   })),{mode:'cpu',activeTeam:0,turnNo:1,canMove:true,intro:false,practice:false});
   assert.equal(await page.locator('#timer').innerText(),'60초');
+  assert.match(await page.locator('#battleHint').innerText(),/이동/);
+  await page.selectOption('#aimPreset','60');
+  const oldFacing=await page.evaluate(()=>({facing,x:current().x}));
+  if(touch)await page.locator('#flipAim').tap();else await page.click('#flipAim');
+  assert.deepEqual(await page.evaluate(()=>({facing,x:current().x})),{facing:-oldFacing.facing,x:oldFacing.x});
+  assert.match(await page.locator('#aimReadout').innerText(),/발사 · 60°/);
+  assert.match(await page.locator('#battleHint').innerText(),/힘을 모아요/);
+  await page.evaluate(()=>{turnStart=gameNow-(turnSec-8)*1000});
+  await page.waitForFunction(()=>document.getElementById('battleHint').textContent.includes('차례가 끝나요'));
   await page.click('#quitBtn');await page.click('#quitConfirm');
   pass(name+': one click starts the player’s 60-second turn against the CPU');
 }

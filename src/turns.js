@@ -37,7 +37,9 @@ function current(){
   return null
 }
 function isCPU(){return mode==='cpu'&&activeTeam===1}
+function isDirectCpuBattle(){return mode==='cpu'&&!practice&&!beginnerBattle}
 function activeTurnSeconds(){return isCPU()?CPU_TURN_SECONDS:turnSec}
+function announceDirectTurn(text){directTurnNotice={text,until:gameNow+3200}}
 function playerTurnLabel(){
   return mode==='pvp'?(activeTeam+1)+'번 학생 차례':isCPU()?'컴퓨터 차례':'내 차례';
 }
@@ -82,6 +84,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   document.getElementById('pairResultActions').hidden=true;
   document.getElementById('pairDownloadStatus').textContent='';
   firstChargeStarted=false;
+  playerWeapon='bazooka';directOpening=null;directShot=null;directTurnNotice=null;
   document.getElementById('ui').classList.toggle('practicing',training);
   document.getElementById('ui').classList.toggle('pairedBattle',pairPractice);
   document.getElementById('ui').classList.remove('comparing');
@@ -193,12 +196,21 @@ function beginTurn(startingFace=null,startingAngle=null){
   if(!practice){if(!sudden&&turnNo>=sdAt)startSuddenDeath();if(Math.random()<crateRate)spawnCrate()}
   turnWorm=null;turnEnding=false;attackCommitted=false;turnUsedWeapon=false;clearInput();turnLocked=false;charging=false;retreatUntil=0;targetMode=null;targetPoint=null;rope=null;jetpack=false;jetFuel=0;shotgunRemain=0;
   firstBattleNeedsReady=beginnerBattle&&turnNo===1;
+  directShot=null;
+  if(isDirectCpuBattle()&&!isCPU()){
+    selected=hasAmmo(playerWeapon)?playerWeapon:'bazooka';
+    if(selected!==playerWeapon){
+      if(!(directTurnNotice?.until>gameNow))announceDirectTurn('탄약을 다 써서 바람포로 바꿨어요.');
+      playerWeapon=selected;
+    }
+  }
   ui.targetTip.style.display='none';turnLeft=activeTurnSeconds();turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
   aim=beginnerBattle?-(firstBattleNeedsReady?(startingAngle??firstBattleSetup?.angle??30):30):-45;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
   if(startingFace!==null)facing=startingFace;
   if(practice?.firstPlay&&practice.previous)facing=practice.previous.prediction.face;
   turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;
+  directOpening=isDirectCpuBattle()&&turnNo===1?{x:w.x,moved:false,aimed:false}:null;
   if(overview){overview=false;cameraZoom=1}
   camera.manualUntil=0;focusOn(w.x,w.y,true);
   if(!practice&&!pairNeedsReady&&!firstBattleNeedsReady){toast(playerTurnLabel()+' · '+w.name,1200);playSFX('turn')}
@@ -232,6 +244,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 
 function returnToStart(){
   practice=null;
+  directOpening=null;directShot=null;directTurnNotice=null;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
   firstBattleComparison=null;firstBattleSetup=null;firstBattleSessionId=null;firstBattlePreviewPower=null;
   pairedLessonBattle=false;
@@ -260,6 +273,7 @@ function nextTurn(delay=900){
   const handoff=()=>{
     if(combatUnsettled()||presentationPending()){scheduleCombat(handoff,100);return}
     if((pairedLessonBattle&&turnNo>=pairTurnLimit)||(beginnerBattle&&turnNo>=FIRST_BATTLE_TURNS)){finishGame();return}
+    if(isDirectCpuBattle()&&isCPU()&&!turnUsedWeapon)announceDirectTurn('컴퓨터가 이번 차례를 넘겼어요.');
     activeIdx[activeTeam]=(activeIdx[activeTeam]+1)%teams[activeTeam].worms.length;activeTeam=1-activeTeam;beginTurn()
   };
   scheduleCombat(handoff,delay)

@@ -40,7 +40,7 @@ const soloResultArchiveList=document.getElementById('soloResultArchiveList');
 const practiceOpenSavedResult=document.getElementById('practiceOpenSavedResult');
 const battleHint=document.getElementById('battleHint');
 const seenBattleHints=new Set();
-let battleHintUntil=0;
+let battleHintUntil=0,battleHintText='',battleHintKey='';
 let soloPlay={version:3,draft:null,completed:[]},soloPlayStored=false;
 let pendingSoloReplacement=null;
 let soloAcknowledgedOldestId=null;
@@ -186,12 +186,34 @@ function openSoloResultArchive(reviewingPrevious=false,focusId=null){
 function resetBattleHints(){
   seenBattleHints.clear();
   battleHintUntil=0;
+  battleHintText='';
+  battleHintKey='';
 }
 function showBattleHint(key,message){
   if(seenBattleHints.has(key))return;
   seenBattleHints.add(key);
   battleHintUntil=gameNow+4200;
-  setHUDText(battleHint,message);
+  battleHintText=message;
+  battleHintKey=key;
+}
+function directBattleHint(phase){
+  if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
+  const shot=directShot,landing=shot?.landing;
+  if(landing&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
+    const contact={terrain:'땅에 떨어졌어요',bounds:'전장 밖으로 나갔어요',water:'물에 닿았어요',
+      worm:'봇에 맞았어요',fuse:'터졌어요',range:'가장 먼 곳까지 갔어요'}[landing.event];
+    const damage=Math.max(0,shot.enemyHP-teamHP(1));
+    return shot.angle+'° · 힘 '+shot.power+'% · '+contact+(damage?' · 상대 체력 −'+damage:'');
+  }
+  if(directTurnNotice?.until>gameNow)return directTurnNotice.text;
+  if(!directOpening||turnUsedWeapon||targetMode)return '';
+  if(phase.id==='charge')return '점선이 원하는 곳을 가리킬 때 떼어요.';
+  if(phase.id!=='aim')return '';
+  const fire=isMobileDevice()?'발사 버튼을':'스페이스바를';
+  if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
+  if(directOpening.aimed)return fire+' 꾹 눌러 힘을 모아요.';
+  if(directOpening.moved)return '움직였어요 · 낮게 30° 또는 높게 60°를 골라요.';
+  return isMobileDevice()?'화살표를 꾹 눌러 이동해 봐요.':'← 또는 → 키로 이동해 봐요.';
 }
 function updateBattleHint(phase){
   if(phase.id==='aim'&&!practice&&!isCPU()&&gameNow>=battleHintUntil){
@@ -204,7 +226,13 @@ function updateBattleHint(phase){
       showBattleHint('crate','상자에 닿으면 체력을 회복하거나 새 도구를 얻어요.');
     }
   }
-  setHUDFlag(battleHint,'hidden',gameNow>=battleHintUntil||!['aim','practice'].includes(phase.id));
+  const normal=gameNow<battleHintUntil&&['aim','practice'].includes(phase.id);
+  const openingHint=directBattleHint(phase);
+  const nearby=openingHint&&normal&&directOpening&&turnLeft>10
+    ?{mine:'감응타일 조심',water:'물 조심',crate:'상자가 가까워요'}[battleHintKey]:null;
+  const message=openingHint?(openingHint+(nearby?' · '+nearby:'')):normal?battleHintText:'';
+  setHUDFlag(battleHint,'hidden',!message);
+  if(message)setHUDText(battleHint,message);
 }
 
 function startFirstPlay(guide,replaceDraftId=null){

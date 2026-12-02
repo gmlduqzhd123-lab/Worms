@@ -192,6 +192,24 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
   border:1px solid #6d95a5;border-radius:7px;padding:3px 8px;
   background:#102a3bf5;color:#ffe49b;font-size:11px;font-weight:800;white-space:nowrap;pointer-events:none;
 }
+#aimStatus{display:contents}
+#aimStatus:has(#flipAim:not([hidden])){
+  position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:5px;width:max-content;
+}
+#aimStatus:has(#flipAim:not([hidden])) #aimReadout{position:static;transform:none}
+#aimStatus #flipAim{min-height:34px;padding-inline:7px;white-space:nowrap}
+#ui.directBattle #angleControls select{width:80px}
+@media(max-width:680px){
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #mobile :is([data-act="aimup"],[data-act="aimdown"]){display:none}
+}
+#directExitMark{
+  position:absolute;top:43%;transform:translateY(-50%);z-index:4;pointer-events:none;
+  display:grid;place-items:center;width:33px;height:29px;border:1px solid #ffe49b;
+  border-radius:9px;background:#102a3bf5;color:#ffe49b;font-size:19px;font-weight:900;
+}
+#directExitMark[data-side="left"]{left:max(8px,var(--safe-left))}
+#directExitMark[data-side="right"]{right:max(8px,var(--safe-right))}
 #mobile [data-act="fire"]{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:2px;padding:2px;border-radius:10px;line-height:1.05;

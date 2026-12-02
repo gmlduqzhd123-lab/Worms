@@ -116,6 +116,12 @@ document.getElementById('quitConfirm').addEventListener('click',()=>{returnToSta
 document.getElementById('battleOptions').addEventListener('click',e=>{if(document.documentElement.dataset.mobile==='true'&&e.target.closest('#helpAccess button,#cameraControls button'))document.getElementById('battleOptions').open=false});
 document.getElementById('aimMinus').addEventListener('click',()=>nudgeAim(-1));
 document.getElementById('aimPlus').addEventListener('click',()=>nudgeAim(1));
+document.getElementById('flipAim').addEventListener('click',()=>{
+  if(!isDirectCpuBattle()||!canShowAimGuide()||charging)return;
+  facing=-facing;
+  updateHUD();
+  canvas.focus({preventScroll:true});
+});
 const aimPreset=document.getElementById('aimPreset');
 let aimPresetUsedMouse=false;
 aimPreset.addEventListener('pointerdown',e=>{aimPresetUsedMouse=e.pointerType==='mouse'});

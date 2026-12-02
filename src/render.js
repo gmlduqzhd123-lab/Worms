@@ -20,13 +20,22 @@ function strokeShotPath(points,color,width,dash=[]){
   ctx.stroke();ctx.setLineDash([]);
 }
 function trajectoryLabelPosition(x,y,width,minY=93,maxY=VH-149){
+  const direct=isDirectCpuBattle();
   const blocked=teams.flatMap(t=>t.worms).filter(w=>w.alive).map(w=>{
     const px=screenX(w.x)*cameraZoom,py=screenY(w.y)*cameraZoom;
     const offset=(VH<=320&&(initialBattleView||wormIntro?.overview)?18:0)-Math.max(0,(cameraZoom-1)*34);
     const half=Math.max(25,ctx.measureText(w.name).width/2+6);
-    return{left:px-half,right:px+half,top:py+offset-77,bottom:py+offset-38};
+    return{left:px-half,right:px+half,top:py+offset-77,bottom:direct?py+12:py+offset-38};
   });
-  for(const [dx,dy] of [[0,-24],[0,25],[width/2+15,0],[-width/2-15,0],[0,-48],[0,49]]){
+  const guide=direct?aimGuideState():null;
+  if(guide){
+    const size=guide.radius+42;
+    blocked.push({left:guide.x-(guide.facing<0?size:26),right:guide.x+(guide.facing>0?size:26),
+      top:guide.y-size,bottom:guide.y+14});
+  }
+  const offsets=[[0,-24],[0,25],[width/2+15,0],[-width/2-15,0],[0,-48],[0,49]];
+  if(guide)offsets.push([width+50,-30],[-width-50,-30],[width+50,20],[-width-50,20]);
+  for(const [dx,dy] of offsets){
     const cx=clamp(x+dx,12+width/2,VW-12-width/2),cy=clamp(y+dy,minY,Math.max(minY,maxY));
     if(!blocked.some(b=>cx-width/2<b.right&&cx+width/2>b.left&&cy-11<b.bottom&&cy+11>b.top))return{x:cx,y:cy};
   }
