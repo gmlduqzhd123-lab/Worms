@@ -37,6 +37,7 @@ function current(){
   return null
 }
 function isCPU(){return mode==='cpu'&&activeTeam===1}
+function activeTurnSeconds(){return isCPU()?CPU_TURN_SECONDS:turnSec}
 function playerTurnLabel(){
   return mode==='pvp'?(activeTeam+1)+'번 학생 차례':isCPU()?'컴퓨터 차례':'내 차례';
 }
@@ -96,11 +97,13 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   firstBattlePreviewPower=shortBattle?(battlePreviewPower??battleSetup?.power??FIRST_BATTLE_TARGET_POWER):duelPractice?.previewPower??null;
   stopSFX();ensureAudio();
   cameraZoom=1;overview=false;physicsAccumulator=0;combatTasks=[];pendingEmissions=0;turnWorm=null;turnEnding=false;attackCommitted=false;clearInput();aiBusy=false;
-  mode=shortBattle?'cpu':pairPractice?'pvp':selectedMode??document.getElementById('mode').value;
+  mode=pairPractice?'pvp':shortBattle?'cpu':selectedMode??'cpu';
   difficulty=shortBattle?'easy':document.getElementById('difficulty').value;
   teams[0].name=shortBattle?'내 팀':pairPractice?'1P':document.getElementById('inputA').value.trim()||'플레이어';
   teams[1].name=shortBattle?'컴퓨터':pairPractice?'2P':document.getElementById('inputB').value.trim()||(mode==='cpu'?'컴퓨터':'블루 팀');
-  teams.forEach(t=>t.ammo={...defaultAmmo});turnSec=pairPractice||shortBattle?35:+document.getElementById('turnTime').value;sdAt=+document.getElementById('sdTurn').value;
+  teams.forEach(t=>t.ammo={...defaultAmmo});
+  turnSec=pairPractice?35:mode==='cpu'?CPU_PLAYER_TURN_SECONDS:Number(document.getElementById('turnTime').value);
+  sdAt=+document.getElementById('sdTurn').value;
   crateRate=pairPractice||shortBattle?0:+document.getElementById('crateRate').value;
   initialMineCount=pairPractice||shortBattle?0:+document.getElementById('mineCount').value;
   ui.nameA.textContent=mode==='cpu'&&!shortBattle?'내 팀 · '+teams[0].name:teams[0].name;
@@ -156,6 +159,10 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
       firstBattleRetried=restoredShortBattle.retried;
       stopFirstBattleClock(true);
     }
+  }else if(mode==='cpu'){
+    last=performance.now();
+    beginTurn();
+    canvas.focus({preventScroll:true});
   }else beginWormIntro();
   syncMobileOrientation();
   if(!restoredShortBattle&&(firstBattleNeedsReady||duelPractice))saveShortBattleCheckpoint(shortBattle&&!battleSessionId);
@@ -186,7 +193,7 @@ function beginTurn(startingFace=null,startingAngle=null){
   if(!practice){if(!sudden&&turnNo>=sdAt)startSuddenDeath();if(Math.random()<crateRate)spawnCrate()}
   turnWorm=null;turnEnding=false;attackCommitted=false;turnUsedWeapon=false;clearInput();turnLocked=false;charging=false;retreatUntil=0;targetMode=null;targetPoint=null;rope=null;jetpack=false;jetFuel=0;shotgunRemain=0;
   firstBattleNeedsReady=beginnerBattle&&turnNo===1;
-  ui.targetTip.style.display='none';turnLeft=turnSec;turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
+  ui.targetTip.style.display='none';turnLeft=activeTurnSeconds();turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
   aim=beginnerBattle?-(firstBattleNeedsReady?(startingAngle??firstBattleSetup?.angle??30):30):-45;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
   if(startingFace!==null)facing=startingFace;
@@ -240,8 +247,9 @@ function returnToStart(){
   document.getElementById('wormIntro').hidden=true;document.getElementById('ui').classList.remove('introducing','aiming');document.getElementById('battleOptions').open=!isMobileDevice();
   document.getElementById('matchSummary').hidden=true;
   clearTimeout(toast.t);clearTimeout(bigBanner.t);ui.toast.classList.remove('show');ui.banner.classList.remove('show');ui.overlay.style.display='flex';loadShortBattleCheckpoint();updateHUD();
+  document.getElementById('homeSupport').open=false;
   if(document.fullscreenElement||document.webkitFullscreenElement){try{const result=(document.exitFullscreen||document.webkitExitFullscreen)?.call(document);result?.catch(()=>{})}catch{}}
-  focusFirstPlay();
+  focusHomeStart();
 }
 function nextTurn(delay=900){
   if(turnEnding||gameOver||wormIntro||practice||pairNeedsReady||firstBattleNeedsReady||firstBattleTimeUp)return;

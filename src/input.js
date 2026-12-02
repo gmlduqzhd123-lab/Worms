@@ -7,7 +7,7 @@ function syncMobileOrientation(){
   document.getElementById('rotateNotice').hidden=!blocked;document.getElementById('ui').inert=blocked;
   const options=document.getElementById('battleOptions'),layout=mobile?'mobile':'desktop';if(options.dataset.layout!==layout){options.open=!mobile;options.dataset.layout=layout}
   if(started&&!gameOver&&(changed||(blocked&&!paused)))applyGamePause(pauseIntent||blocked);
-  if(changed&&!blocked&&!started)focusFirstPlay();
+  if(changed&&!blocked&&!started)focusHomeStart();
   updateFullscreenButton();
 }
 function updateFullscreenButton(){const button=document.getElementById('fullscreenBtn');button.hidden=!isMobileDevice()||!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);button.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'전체 화면 해제':'전체 화면'}
@@ -90,7 +90,7 @@ document.querySelectorAll('.weapon').forEach(b=>b.addEventListener('click',()=>{
 document.getElementById('pauseBtn').addEventListener('click',()=>setPaused(!paused));
 document.getElementById('musicBtn').addEventListener('click',()=>setMusic(!musicEnabled));
 document.getElementById('sfxBtn').addEventListener('click',()=>setSfx(!sfxEnabled));
-document.getElementById('start').addEventListener('click',()=>{requestGameFullscreen();startGame()});
+document.getElementById('start').addEventListener('click',()=>{requestGameFullscreen();startGame({selectedMode:'cpu'})});
 document.getElementById('twoPlayerStart').addEventListener('click',()=>{requestGameFullscreen();startGame({selectedMode:'pvp'})});
 document.getElementById('practiceStart').addEventListener('click',()=>{requestGameFullscreen();startGame({training:true})});
 document.getElementById('practiceRetry').addEventListener('click',()=>retryPractice(false));

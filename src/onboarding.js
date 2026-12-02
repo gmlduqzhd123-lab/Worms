@@ -81,9 +81,7 @@ function updateSoloButtons(){
   const draft=soloPlay.draft;
   homeSoloResume.hidden=!draft;
   homeSoloReview.hidden=!soloPlay.completed.length;
-  firstPlayButton.classList.toggle('primary',!draft);
-  firstPlayButton.classList.toggle('ghost',!!draft);
-  setHUDText(document.getElementById('firstPlayDescription'),draft?'새 연습 시작하기':'움직이고 두 발을 쏜 뒤 컴퓨터와 겨뤄요');
+  setHUDText(firstPlayButton,draft?'새 연습 시작하기':'혼자 처음 해요');
   if(draft)setHUDText(document.getElementById('homeSoloStage'),'30° 완료 · 60° 남음 · 힘 '+draft.shots[0].prediction.power+'%');
 }
 function loadSoloCheckpoint(){
@@ -756,13 +754,8 @@ simpleAngles.addEventListener('click',event=>{
     canvas.focus({preventScroll:true});
   }
 });
-function syncStartLabel(){
-  setHUDText(document.getElementById('startLabel'),document.getElementById('mode').value==='pvp'?'선택한 설정으로 대전':'컴퓨터와 바로 대전');
-}
-document.getElementById('mode').addEventListener('change',syncStartLabel);
-
-function focusFirstPlay(){
+function focusHomeStart(){
   if(!orientationBlocked&&!document.querySelector('dialog[open]')){
-    (soloPlay.draft?homeSoloResume:firstPlayButton).focus({preventScroll:true});
+    document.getElementById('start').focus({preventScroll:true});
   }
 }

@@ -30,8 +30,22 @@ async function battle(page,name,touch){
   await page.click('#pauseBtn');await page.click('#quitBtn');await page.click('#quitConfirm');
   assert.equal(await page.locator('#overlay').evaluate(el=>getComputedStyle(el).display),'flex');pass(name+': pause, resume and return to home');
 }
+async function verifyQuickBattle(page,name,touch){
+  for(const selector of ['#firstPlay','#practiceStart','#lessonStart']){
+    assert.equal(await page.locator(selector).isVisible(),false);
+  }
+  const start=page.locator('#start');
+  if(touch)await start.tap();else await start.click();
+  assert.deepEqual(await page.evaluate(()=>({
+    mode,activeTeam,turnNo,canMove:canMoveCurrent(),intro:!!wormIntro,practice:!!practice
+  })),{mode:'cpu',activeTeam:0,turnNo:1,canMove:true,intro:false,practice:false});
+  assert.equal(await page.locator('#timer').innerText(),'60초');
+  await page.click('#quitBtn');await page.click('#quitConfirm');
+  pass(name+': one click starts the player’s 60-second turn against the CPU');
+}
 async function verifySoloRecovery(page){
   await page.setViewportSize({width:667,height:375});
+  await page.click('#homeSupport > summary');
   await page.click('#firstPlay');
   await page.click('#skipFirstGuide');
   await page.click('[data-act="fire"]');
@@ -69,6 +83,7 @@ async function verifySoloRecovery(page){
   await page.evaluate(()=>{turnStart=gameNow-turnSec*1000});
   await page.locator('#firstBattleTimeout').waitFor();
   await page.reload();
+  await page.click('#homeSupport > summary');
   await page.click('#homeShortBattleResume');
   await page.locator('#firstBattleTimeout').waitFor();
   assert.equal(await page.locator('#timer').innerText(),'0초');
@@ -82,6 +97,7 @@ async function verifySoloRecovery(page){
   });
   assert.equal(flight.phase,'practiceFlight');
   await page.reload();
+  await page.click('#homeSupport > summary');
   await page.click('#homeShortBattleResume');
   await page.waitForFunction(()=>!!practice?.impact);
   const replayed=await page.evaluate(()=>{
@@ -91,6 +107,7 @@ async function verifySoloRecovery(page){
   assert.deepEqual(replayed,flight.fired);
   const impact=await page.evaluate(()=>practice.impact);
   await page.reload();
+  await page.click('#homeSupport > summary');
   await page.click('#homeShortBattleResume');
   await page.waitForFunction(()=>practice?.complete);
   assert.deepEqual(await page.evaluate(()=>practice.impact),impact);
@@ -135,6 +152,7 @@ async function verifySoloRecovery(page){
     const page=await context.newPage();watch(page,base);await page.goto(base);await page.waitForFunction(()=>artReady);
     assert.equal(await page.locator('meta[name="wormfront-version"]').getAttribute('content'),version);
     assert.equal(await page.evaluate(()=>artFailures.length),0);
+    await verifyQuickBattle(page,profile.name,profile.hasTouch);
     await battle(page,profile.name,profile.hasTouch);await page.screenshot({path:path.join(out,profile.name+'-home.png')});
     if(profile.hasTouch){
       await page.setViewportSize({width:390,height:844});await page.locator('#rotateNotice').waitFor({state:'visible'});assert.equal(await page.locator('#rotateNotice').isHidden(),false);

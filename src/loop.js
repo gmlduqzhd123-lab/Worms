@@ -8,12 +8,12 @@ function update(dt,ts){
   if(pairNeedsReady||firstBattleNeedsReady||firstBattleTimeUp)return;
   if(sudden)waterY=Math.max(WH*.51,waterY-dt*1.55);
   if(!practice&&!turnLocked&&retreatUntil===0){
-    turnLeft=Math.max(0,turnSec-(ts-turnStart)/1000);
+    turnLeft=Math.max(0,activeTurnSeconds()-(ts-turnStart)/1000);
     if(turnLeft===0){
       if(beginnerBattle&&activeTeam===0&&!turnUsedWeapon){
         if(charging&&!firstBattleReleaseUntil)firstBattleReleaseUntil=ts+FIRST_BATTLE_RELEASE_MS;
         if(!charging||ts>=firstBattleReleaseUntil){stopFirstBattleClock();return}
-      }else nextTurn(600);
+      }else nextTurn(isCPU()?0:600);
     }
   }
   if(retreatUntil>0&&ts>=retreatUntil){retreatUntil=0;nextTurn(0)}

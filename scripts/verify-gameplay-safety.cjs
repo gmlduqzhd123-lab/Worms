@@ -9,11 +9,54 @@ async function fixture(page){await page.evaluate(()=>{
  WW=2600;WH=900;waterY=780;terrain.width=WW;terrain.height=WH;tctx.clearRect(0,0,WW,WH);tctx.fillStyle='#527d3b';tctx.fillRect(0,500,WW,400);refreshTerrainCollision();
  teams.forEach((t,i)=>{t.ammo={...defaultAmmo};t.worms=[{team:i,idx:0,name:i?'NPC1':'내캐릭1',x:i?600:300,y:491,vx:0,vy:0,r:9,hp:100,alive:true,onGround:true,hurt:0}]});turnWorm=current();turnSec=120;turnStart=gameNow;turnNo=1;cameraZoom=1;initialBattleView=false;overview=false;previewFit=false;shotPreviewCache=null;camera.x=0;camera.y=160;camera.manualUntil=Infinity;ui.overlay.style.display='none';ui.toast.classList.remove('show');updateHUD();
 })}
+async function verifyCpuTurns(page){
+ await fixture(page);
+ const attack=await page.evaluate(()=>{
+   mode='cpu';activeTeam=1;beginTurn();
+   const start=turnStart,initial=turnLeft;
+   let fired=null,handoff=null;
+   for(let i=0;i<720&&isCPU();i++){
+     gameNow+=FIXED_DT*1000;
+     update(FIXED_DT,gameNow);
+     if(fired===null&&projectiles.length)fired=gameNow-start;
+     if(turnEnding&&handoff===null)handoff={
+       unsettled:combatUnsettled(),presenting:presentationPending(),at:gameNow
+     };
+   }
+   return {initial,fired,handoff,nextTeam:activeTeam,gap:handoff&&turnStart-handoff.at};
+ });
+ assert.equal(attack.initial,5);
+ assert.ok(attack.fired>0&&attack.fired<5000,JSON.stringify(attack));
+ assert.equal(attack.handoff?.unsettled,false);
+ assert.equal(attack.handoff.presenting,false);
+ assert.equal(attack.nextTeam,0);
+ assert.ok(attack.gap>=0&&attack.gap<=17,JSON.stringify(attack));
+ pass('CPU fires within five seconds and hands back control immediately after effects');
+
+ await fixture(page);
+ const deadline=await page.evaluate(()=>{
+   mode='cpu';difficulty='normal';activeTeam=1;beginTurn();
+   const start=turnStart;
+   cancelCombat(aiTimer);
+   gameNow=start+4500;
+   cpuShoot();
+   const scheduled=Math.round(combatTasks[0]?.at-start);
+   gameNow=start+5200;
+   update(FIXED_DT,gameNow);
+   const skipped=turnEnding&&turnLeft===0&&!turnUsedWeapon&&projectiles.length===0;
+   gameNow+=FIXED_DT*1000;
+   update(FIXED_DT,gameNow);
+   return {scheduled,skipped,playerControls:canMoveCurrent()};
+ });
+ assert.deepEqual(deadline,{scheduled:5150,skipped:true,playerControls:true});
+ pass('A delayed CPU firing task misses its deadline and passes without attacking');
+}
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port+'/';
  const channel=process.env.WORMFRONT_BROWSER_CHANNEL;browser=await chromium.launch({headless:true,...(channel&&channel!=='chromium'?{channel}:{})});
  const context=await browser.newContext({viewport:{width:1280,height:720},serviceWorkers:'block'});await context.addInitScript(()=>{window.requestAnimationFrame=()=>0});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.waitForFunction(()=>artReady);
+ await verifyCpuTurns(page);
  const rejectCases=[['owner',300,491],['enemy',600,491],['terrain',900,520],['terrain at edge',950,495],['left bounds',20,300],['right bounds',2590,300],['water',900,770],['top bounds',900,20],['NaN',NaN,300],['Infinity',Infinity,300]];
  for(const[name,x,y]of rejectCases){await fixture(page);const result=await page.evaluate(({x,y})=>{selected='girder';fireStart();const ammo=teams[0].ammo.girder;useTarget(x,y);return{count:girders.length,ammo:teams[0].ammo.girder===ammo,target:targetMode,locked:turnLocked,blocked:bodyBlocked(current(),current().x,current().y)}},{x,y});assert.deepEqual(result,{count:0,ammo:true,target:'girder',locked:false,blocked:false});pass('Reject '+name+' placement without ammo loss, trapped units or ending targeting')}
  await fixture(page);const overlap=await page.evaluate(()=>{girders=[{x:900,y:300,w:110,h:10}];selected='girder';fireStart();useTarget(940,300);return{count:girders.length,ammo:teams[0].ammo.girder,target:targetMode}});assert.deepEqual(overlap,{count:1,ammo:3,target:'girder'});pass('Reject overlapping platforms');

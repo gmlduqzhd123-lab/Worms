@@ -24,6 +24,7 @@ let firstBattleSessionId=null,firstBattlePreviewPower=null;
 let pairedLessonBattle=false,pairNeedsReady=false,pairLastShots=[null,null];
 let pairTurnShots=[],pairHistoryStart=1,pairMapField=null;
 let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=false;
+const CPU_PLAYER_TURN_SECONDS=60,CPU_TURN_SECONDS=5;
 let activeTeam=0,activeIdx=[0,0],turnSec=45,turnLeft=45,turnStart=0,turnLocked=false,turnNo=0,sdAt=20,sudden=false;
 let selected='bazooka',aim=-45,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
 let targetMode=null,targetPoint=null,shotgunRemain=0,rope=null,jetpack=false,jetFuel=0;
@@ -55,7 +56,19 @@ function commitAttack(sec=2.5,fired=true){
   charging=false;ui.powerBox.classList.remove('show');rope=null;jetpack=false;finishTarget();
 }
 function beginDeploymentRetreat(sec){commitAttack(0);deploymentRetreatUntil=gameNow+sec*1000}
-function resolveCombat(){if(turnEnding||gameOver)return;if(attackCommitted){if(combatUnsettled()||presentationPending()){settledSince=null;return}if(settledSince===null)settledSince=gameNow;if(gameNow-settledSince>=250){turnLocked=false;attackCommitted=false;retreatUntil=gameNow+retreatDuration*1000}}else if(!current()?.alive&&!turnLocked){nextTurn(0)}}
+function resolveCombat(){
+  if(turnEnding||gameOver)return;
+  if(!attackCommitted){
+    if(!current()?.alive&&!turnLocked)nextTurn(0);
+    return;
+  }
+  if(combatUnsettled()||presentationPending()){settledSince=null;return}
+  if(isCPU()){nextTurn(0);return}
+  if(settledSince===null)settledSince=gameNow;
+  if(gameNow-settledSince>=250){
+    turnLocked=false;attackCommitted=false;retreatUntil=gameNow+retreatDuration*1000;
+  }
+}
 function clearInput(){heldControls.clear();cameraPointers.clear();dragCamera=null;for(const k of Object.keys(keys))keys[k]=false;charging=false;ui.powerBox.classList.remove('show')}
 function applyGamePause(on){paused=on;last=performance.now();physicsAccumulator=0;document.getElementById('pauseBtn').textContent=paused?'▶ 계속하기':'⏸ 일시정지';clearInput();if(paused){stopMusic();stopSFX()}else if(musicEnabled)startMusic();updateHUD()}
 function setPaused(on){if(!started||gameOver)return;pauseIntent=on;applyGamePause(pauseIntent||orientationBlocked)}

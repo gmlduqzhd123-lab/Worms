@@ -20,7 +20,6 @@ function settingsSnapshot(){
 }
 function saveSettings(){if(writeSaved(STORAGE_KEYS.settings,settingsSnapshot())&&!blockedStorageKeys.has(STORAGE_KEYS.results))storageStatus('설정이 이 브라우저에 저장됐습니다.')}
 function loadSettings(){
-  document.getElementById('mode').value='cpu';
   const saved=readSaved(STORAGE_KEYS.settings);if(!saved||saved.version!==1||!saved.options)return;
   for(const id of OPTION_IDS){const value=saved.options[id],el=document.getElementById(id);if(typeof value!=='string')continue;
     if(el.tagName==='INPUT')el.value=value.slice(0,40);else if([...el.options].some(o=>o.value===value))el.value=value;
@@ -59,7 +58,7 @@ function closeGameDialog(){
   if(modalPauseOwned&&!gameOver)setPaused(false);
   modalPauseOwned=false;
   if(modalReturnFocus?.getClientRects().length&&!modalReturnFocus.closest('[inert]'))modalReturnFocus.focus({preventScroll:true});
-  else if(!started)focusFirstPlay();
+  else if(!started)focusHomeStart();
 }
 const GUIDE_STEPS=[
   {title:'처음 시작하기',body:'시작 화면에서 혼자 처음 해요를 누르면 움직이고 쏘는 법을 직접 해 볼 수 있어요. 둘이 대전은 같은 기기를 번갈아 써요.',hint:'대전에서는 두 팀이 번갈아 움직여요. 상대 팀의 봇이 모두 탈락하면 이겨요.',icon:'target'},

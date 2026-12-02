@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="44">
+<meta name="wormfront-version" content="45">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -87,7 +87,7 @@
     <p id="firstBattleFireHelp">발사를 꾹 누르고 힘이 목표선에 닿으면 떼요.</p>
     <div class="firstBattleReadyActions">
       <div id="firstBattleReadyAngles" role="group" aria-label="대전 시작 각도"><button type="button" class="toolBtn" data-ready-angle="30" aria-pressed="false">낮게 30°</button><button type="button" class="toolBtn" data-ready-angle="60" aria-pressed="false">높게 60°</button></div>
-      <button type="button" class="btn primary" id="firstBattleGo">35초 시작</button>
+      <button type="button" class="btn primary" id="firstBattleGo">60초 시작</button>
     </div>
   </section>
   <section id="firstBattleTimeout" hidden aria-labelledby="firstBattleTimeoutTitle">
@@ -95,7 +95,7 @@
     <p>연습에서는 시간이 흐르지 않아요.</p>
     <div class="dialogActions">
       <button type="button" class="btn primary" id="firstBattlePractice">시간 없이 한 발 연습</button>
-      <button type="button" class="btn ghost" id="firstBattleRetry">35초 다시 시작</button>
+      <button type="button" class="btn ghost" id="firstBattleRetry">60초 다시 시작</button>
       <button type="button" class="btn ghost" id="firstBattleSkip">발사 없이 넘기기</button>
     </div>
   </section>
@@ -179,25 +179,25 @@
       <div class="homeCrew" aria-hidden="true"><img src="./assets/images/bot-scout.png"><img src="./assets/images/bot-relay.png"><img src="./assets/images/bot-nova.png"></div><div class="brandLine">각도 학습 · 턴제 전략 게임</div>
       <h1>조준! 각도왕</h1>
       <div class="homePlay" aria-label="시작할 활동">
-        <div class="soloStartActions">
-          <button type="button" class="btn primary" id="homeSoloResume" hidden><strong>60°부터 이어하기</strong><small id="homeSoloStage">30° 완료 · 60° 남음</small></button>
-          <button type="button" class="btn primary" id="firstPlay"><strong>혼자 처음 해요</strong><small id="firstPlayDescription">움직이고 두 발을 쏜 뒤 컴퓨터와 겨뤄요</small></button>
-        </div>
-        <button type="button" class="btn ghost" id="start"><strong id="startLabel">컴퓨터와 바로 대전</strong><small>일반 경기로 시작해요</small></button>
+        <button type="button" class="btn primary" id="start"><strong>컴퓨터와 대전</strong><small>내 차례부터 · 60초</small></button>
         <button type="button" class="btn ghost" id="twoPlayerStart"><strong>둘이 대전</strong><small>한 기기를 번갈아 써요</small></button>
-        <button type="button" class="btn ghost" id="lessonStart"><strong>각도 알아보기</strong><small>같은 힘으로 30°와 60°를 비교해요</small></button>
+      </div>
+      <div class="homeExtras"><button class="btn ghost" id="homeGuide">조작 도움</button></div>
+      <details id="homeSupport"><summary>수업·공유·설정</summary>
+      <div class="homeExtras">
+        <button type="button" class="btn ghost" id="firstPlay">혼자 처음 해요</button>
+        <button type="button" class="btn ghost" id="practiceStart">한 발 연습</button>
+        <button type="button" class="btn ghost" id="lessonStart">각도 알아보기</button>
+        <button type="button" class="btn ghost" id="homeSoloResume" hidden>60°부터 이어하기 <small id="homeSoloStage"></small></button>
+        <button type="button" class="btn ghost" id="homeSoloReview" hidden>최근 연습 기록</button>
+        <button type="button" class="btn ghost" id="homeClassCard" hidden>모둠별 결과 카드</button>
       </div>
       <div class="homeExtras" id="homeShortBattleOptions" hidden>
         <button type="button" class="btn ghost" id="homeShortBattleResume" hidden><span id="homeShortBattleLabel">짧은 대전 이어하기</span> <small id="homeShortBattleStage"></small></button>
         <button type="button" class="btn ghost" id="homeLastShortBattle" hidden>지난 짧은 대전</button>
       </div>
-      <div class="homeExtras"><button type="button" class="btn ghost" id="homeSoloReview" hidden>최근 연습 기록</button><button class="btn ghost" id="homeClassCard" hidden>모둠별 결과 카드</button><button type="button" class="btn ghost" id="practiceStart">한 발 연습</button><button class="btn ghost" id="homeGuide">조작 도움</button></div>
-      <details id="homeSupport"><summary>공유·설정</summary>
       <div class="homeExtras"><button type="button" class="homeChip install" data-ys-install>앱 설치 안내</button><button type="button" class="homeChip" data-qr>수업용 QR·링크</button><button class="btn ghost" id="homeHistory">대전 기록</button><button class="btn ghost" id="homeCredits">제작 정보</button></div>
       <p id="storageStatus" class="storageNote" aria-live="polite">설정과 완료한 대전 기록은 이 브라우저에 저장돼요.</p>
-      <div class="grid coreSettings" aria-label="기본 게임 설정">
-        <div><label>바로 대전 모드<select id="mode"><option value="cpu" selected>컴퓨터와 대전</option><option value="pvp">같은 기기에서 둘이 대전</option></select></label></div>
-      </div>
       <section class="themePicker" aria-label="맵 테마 선택"><label for="mapTheme">맵 테마</label><select id="mapTheme"><option value="coast">햇살 해안</option><option value="ruins">폐허 도시</option><option value="canyon">사막 협곡</option><option value="fort">군사 해안</option><option value="meadow">초록 언덕</option><option value="snow">오로라 설원</option><option value="scrap">고철 야적장</option><option value="castle">용암 성채</option><option value="moon">달 기지</option><option value="sunset">노을 섬</option></select><div id="themePreview"><img id="themePreviewImage" alt="선택한 맵의 배경 미리보기" hidden><div class="themeCaption"><strong id="themeName"></strong><span id="themeDescription"></span></div></div><p class="themeRules">모든 테마에 동일한 중력·지형 파괴·수위 규칙이 적용됩니다.</p></section>
       <details id="advancedSettings"><summary>추가 설정 <span>팀 · 캐릭터 · 전투 규칙 · 음량</span></summary>
         <div class="grid">
@@ -208,7 +208,7 @@
         <div class="grid">
         <div><label>CPU 난이도<select id="difficulty"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select></label></div>
         <div><label>팀당 봇 수<select id="count"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label></div>
-        <div><label>턴 시간<select id="turnTime"><option value="35">35초</option><option value="45" selected>45초</option><option value="60">60초</option></select></label></div>
+        <div><label>일반 2인 대전 턴 시간<select id="turnTime"><option value="35">35초</option><option value="45" selected>45초</option><option value="60">60초</option></select></label></div>
         <div><label>맵 크기<select id="mapSize"><option value="2.5">큼 (2.5배)</option><option value="4" selected>대형 (4배)</option><option value="6">초대형 (6배)</option></select></label></div>
         <div><label>아이템 상자<select id="crateRate"><option value=".28">적게</option><option value=".58" selected>보통</option><option value=".86">많이</option></select></label></div>
         <div><label>갑작스러운 죽음<select id="sdTurn"><option value="14">14턴</option><option value="20" selected>20턴</option><option value="28">28턴</option></select></label></div>
