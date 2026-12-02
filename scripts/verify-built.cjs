@@ -49,8 +49,15 @@ async function verifyQuickBattle(page,name,touch){
   assert.match(await page.locator('#battleHint').innerText(),/힘을 모아요/);
   await page.click('#aimDetailsBtn');
   assert.ok(await page.locator('#aimPreset').isVisible());
+  await page.locator('#aimPreset').focus();
+  await page.keyboard.press('ArrowUp');
+  assert.match(await page.locator('#battleHint').innerText(),/Enter로 조준을 끝내요/);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement===canvas&&aim===-45),true);
   await page.click('#aimDetailsBtn');
   await page.click('#overviewBtn');
+  await page.evaluate(()=>panCamera(30,10));
+  assert.equal(await page.evaluate(()=>overview),true);
   await page.locator('#game').focus();await page.keyboard.press('Space');
   assert.equal(await page.evaluate(()=>canFireCurrent()||charging||projectiles.length>0),false);
   await page.click('#returnToAim');
@@ -58,8 +65,15 @@ async function verifyQuickBattle(page,name,touch){
   await page.keyboard.press('Space');
   assert.match(await page.locator('#battleHint').innerText(),/꾹 눌러야 힘이 차요/);
   assert.equal(await page.evaluate(()=>!canFireCurrent()||turnUsedWeapon||projectiles.length>0),false);
-  await page.evaluate(()=>{turnStart=gameNow-(turnSec-8)*1000});
-  await page.waitForFunction(()=>document.getElementById('battleHint').textContent.includes('차례가 끝나요'));
+  const fire=await page.locator('[data-act="fire"]').boundingBox();
+  const y=fire.y+fire.height/2;
+  await page.mouse.move(fire.x+fire.width/2,y);await page.mouse.down();
+  await page.waitForFunction(()=>charging&&gameNow-chargeAt>=180);
+  await page.mouse.move(fire.x-16,y);await page.mouse.up();
+  assert.equal(await page.evaluate(()=>charging||turnUsedWeapon||projectiles.length>0),false);
+  assert.match(await page.locator('#battleHint').innerText(),/발사를 취소했어요/);
+  await page.evaluate(()=>{turnStart=gameNow-(turnSec-2)*1000});
+  await page.waitForFunction(()=>document.getElementById('battleHint').textContent.includes('시간 안에 눌렀다 떼어요'));
   await page.click('#quitBtn');await page.click('#quitConfirm');
   pass(name+': one click starts the player’s 60-second turn against the CPU');
 }

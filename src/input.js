@@ -48,7 +48,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('blur',()=>{if(started&&!gameOver)setPaused(true);else clearInput()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&!gameOver)setPaused(true)});
-addEventListener('keyup',e=>{if(e.target.closest?.('#audioControls,#homeAudioControls')||nativeKeyboardTarget(e)){clearInput();return}const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=false;if(e.key===' ')fireEnd()});
+addEventListener('keyup',e=>{if(e.target.closest?.('#audioControls,#homeAudioControls')||nativeKeyboardTarget(e)){clearInput();return}const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=false;if(e.key===' '&&(!isDirectCpuBattle()||!hasHeldFirePointer()))fireEnd()});
 document.addEventListener('focusin',e=>{if(e.target.closest?.('input,select,textarea,button,summary,a[href],[contenteditable="true"]'))clearInput()});
 // Pointer selection returns Space/Enter to the battlefield; Tab focus keeps native activation.
 document.addEventListener('click',e=>{const button=e.target.closest?.('button');if(button&&e.detail>0&&document.activeElement===button)button.blur()});
@@ -123,26 +123,51 @@ document.getElementById('flipAim').addEventListener('click',()=>{
   canvas.focus({preventScroll:true});
 });
 const aimPreset=document.getElementById('aimPreset');
-let aimPresetUsedMouse=false;
-aimPreset.addEventListener('pointerdown',e=>{aimPresetUsedMouse=e.pointerType==='mouse'});
-aimPreset.addEventListener('keydown',()=>{aimPresetUsedMouse=false});
-aimPreset.addEventListener('blur',()=>{aimPresetUsedMouse=false});
+let aimPresetPointer=null;
+function aimPresetNeedsConfirm(){return document.activeElement===aimPreset&&aimPresetPointer===null}
+aimPreset.addEventListener('pointerdown',e=>{aimPresetPointer=e.pointerType});
+aimPreset.addEventListener('keydown',e=>{
+  aimPresetPointer=null;
+  if(isDirectCpuBattle()&&e.key==='Enter'&&canShowAimGuide()){
+    e.preventDefault();
+    canvas.focus({preventScroll:true});
+    updateHUD();
+  }
+});
+aimPreset.addEventListener('blur',()=>{aimPresetPointer=null});
 aimPreset.addEventListener('change',()=>{
-  const returnFocus=aimPresetUsedMouse;
-  aimPresetUsedMouse=false;
+  const returnFocus=aimPresetPointer==='mouse';
   if(aimPreset.value!=='custom'&&setAimElevation(Number(aimPreset.value))&&returnFocus)canvas.focus({preventScroll:true});
 });
 document.getElementById('previewFitBtn').addEventListener('click',togglePreviewFit);
-document.getElementById('aimDetailsBtn').addEventListener('click',()=>{
-  if(!directOpening||!canShowAimGuide()||charging)return;
-  directOpening.detailedAim=!directOpening.detailedAim;
+document.getElementById('aimDetailsBtn').addEventListener('click',e=>{
+  if(!isDirectCpuBattle()||!canShowAimGuide()||charging)return;
+  directAimDetailed=!directAimDetailed;
   updateHUD();
+  if(e.detail===0&&document.activeElement===e.currentTarget){
+    const control=directAimDetailed?aimPreset:simpleAngleButtons.find(button=>button.getAttribute('aria-pressed')==='true')||simpleAngleButtons[0];
+    control.focus({preventScroll:true});
+    updateHUD();
+  }
 });
 document.getElementById('returnToAim').addEventListener('click',()=>{
   followWorm();
   canvas.focus({preventScroll:true});
 });
+const lastDirectShotDialog=document.getElementById('lastDirectShotDialog');
+hud.lastDirectShotBtn.addEventListener('click',()=>{
+  if(hud.lastDirectShotBtn.disabled||!lastDirectShot)return;
+  document.getElementById('lastDirectShotResult').textContent=lastDirectShot.result;
+  document.getElementById('lastDirectShotAngle').textContent='이번 차례 각도 '+Math.round(-aim)+'°';
+  openGameDialog(lastDirectShotDialog);
+});
+document.getElementById('lastDirectShotClose').addEventListener('click',()=>lastDirectShotDialog.close());
+lastDirectShotDialog.addEventListener('close',()=>{
+  closeGameDialog();
+  if(canAimCurrent())canvas.focus({preventScroll:true});
+});
 const heldControls=new Map();
+function hasHeldFirePointer(){return [...heldControls.values()].includes('fire')}
 function controlKey(action){return{left:'a',right:'d',aimup:'ArrowUp',aimdown:'ArrowDown',rise:'w',descend:'s',ropein:'w',ropeout:'s'}[action]}
 function syncHeldKeys(){for(const k of ['a','d','ArrowUp','ArrowDown','w','s'])keys[k]=[...heldControls.values()].some(a=>controlKey(a)===k)}
 document.querySelectorAll('.ctrl').forEach(btn=>{
@@ -150,14 +175,25 @@ document.querySelectorAll('.ctrl').forEach(btn=>{
   const step=action==='left'?-1:action==='right'?1:0;
   btn.addEventListener('pointerdown',e=>{
     e.preventDefault();
-    if(heldControls.has(e.pointerId)||btn.disabled||!canPlayerAct())return;
+    if(heldControls.has(e.pointerId)||btn.disabled||!canPlayerAct()||(action==='fire'&&charging&&isDirectCpuBattle()))return;
     if(step&&moveFirstPractice(step))return;
     btn.setPointerCapture(e.pointerId);heldControls.set(e.pointerId,action);syncHeldKeys();
     if(action==='jump')jump();
     if(action==='fire')fireStart();
   });
   if(step)btn.addEventListener('click',e=>{if(e.detail===0)moveFirstPractice(step)});
-  function release(e,cancelled){if(!heldControls.has(e.pointerId))return;heldControls.delete(e.pointerId);syncHeldKeys();if(action==='fire'){if(cancelled){charging=false;ui.powerBox.classList.remove('show')}else fireEnd()}}
+  function release(e,cancelled){
+    if(!heldControls.delete(e.pointerId))return;
+    syncHeldKeys();
+    if(action!=='fire'||!charging)return;
+    const {left,right,top,bottom}=btn.getBoundingClientRect();
+    const outside=isDirectCpuBattle()&&(e.clientX<left||e.clientX>=right||e.clientY<top||e.clientY>=bottom);
+    if(!cancelled&&!outside){fireEnd();return}
+    charging=false;
+    ui.powerBox.classList.remove('show');
+    if(!cancelled)announceDirectTurn('발사를 취소했어요. 다시 쏠 수 있어요.');
+    updateHUD();
+  }
   btn.addEventListener('pointerup',e=>release(e,false));btn.addEventListener('pointercancel',e=>release(e,true));btn.addEventListener('lostpointercapture',e=>release(e,true));
 });
 const fireButton=document.querySelector('[data-act="fire"]');
@@ -165,6 +201,7 @@ for(const type of ['keydown','keyup']){
   fireButton.addEventListener(type,e=>{
     if(e.key!==' '&&e.key!=='Enter')return;
     e.preventDefault();e.stopPropagation();
+    if(isDirectCpuBattle()&&hasHeldFirePointer())return;
     if(type==='keyup')fireEnd();
     else if(!e.repeat)fireStart();
   });

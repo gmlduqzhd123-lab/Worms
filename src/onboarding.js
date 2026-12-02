@@ -213,11 +213,24 @@ function directBattleHint(phase){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
   const shot=directShot,landing=shot?.landing;
   if(landing&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
-    return describeDirectShot(shot);
+    return shot.result??describeDirectShot(shot);
   }
-  if(overview&&!isCPU()&&phase.id==='aim')return '내 봇으로 돌아가 조준해요.';
+  const playerAiming=!isCPU()&&phase.id==='aim';
+  const finishingSoon=turnLeft<=DIRECT_RELEASE_WARNING_SECONDS;
+  if(overview&&playerAiming)return (finishingSoon?'곧 차례가 끝나요. ':'전체 보기 · ')+'내 봇으로 돌아가 조준해요.';
+  if(!isCPU()&&phase.id==='charge'){
+    const waitForCharge=directOpening&&!turnUsedWeapon&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS;
+    const guide=finishingSoon?'시간이 끝나기 전에 떼면 발사돼요':
+      waitForCharge?'조금 더 누르고 있어요':'점선이 원하는 곳을 가리킬 때 떼어요';
+    return guide+(hasHeldFirePointer()?' · 버튼 밖에서 떼면 취소.':'.');
+  }
+  if(playerAiming&&finishingSoon){
+    if(aimPresetNeedsConfirm())return 'Enter로 조준을 끝내요. 시간이 얼마 남지 않았어요.';
+    return '곧 차례가 끝나요. 시간 안에 눌렀다 떼어요.';
+  }
+  if(playerAiming&&aimPresetNeedsConfirm())return '각도를 고른 뒤 Enter로 조준을 끝내요.';
   const notice=directTurnNotice?.until>gameNow?directTurnNotice.text:'';
-  if(!isCPU()&&phase.id==='aim'&&lastDirectShot&&gameNow-turnStart<4500){
+  if(playerAiming&&lastDirectShot&&gameNow-turnStart<4500){
     const last=lastDirectShot;
     const summary='지난 발 '+last.angle+'° · 힘 '+last.power+'% · '+directLandingText(last.landing,true)+
       ' / 새 봇 시작 각도 '+last.startAngle+'°';
@@ -225,7 +238,6 @@ function directBattleHint(phase){
   }
   if(notice)return notice;
   if(!directOpening||turnUsedWeapon||targetMode)return '';
-  if(phase.id==='charge')return gameNow-chargeAt<FIRST_DIRECT_HOLD_MS?'조금 더 누르고 있어요.':'점선이 원하는 곳을 가리킬 때 떼어요.';
   if(phase.id!=='aim')return '';
   const fire=isMobileDevice()?'발사 버튼을':'스페이스바를';
   if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
@@ -250,8 +262,9 @@ function updateBattleHint(phase){
   const nearby=openingHint&&normal&&directOpening&&turnLeft>10
     ?{mine:'감응타일 조심',water:'물 조심',crate:'상자가 가까워요'}[battleHintKey]:null;
   const base=openingHint?(openingHint+(nearby?' · '+nearby:'')):normal?battleHintText:'';
-  const ally=isDirectCpuBattle()&&['aim','charge'].includes(phase.id)&&getShotPreview()?.hitTeam===0;
-  const message=ally?(base?base.replace(/\.$/,'')+' · ':'')+'아군에게 닿을 수 있어요.':base;
+  const trace=isDirectCpuBattle()&&['aim','charge'].includes(phase.id)?getShotPreview():null;
+  const ally=trace?.hitTeam===0?'아군에게 닿을 수 있어요.':trace?.blast?.ally?'터지는 범위 안에 아군이 있어요.':'';
+  const message=ally?(base?base.replace(/\.$/,'')+' · ':'')+ally:base;
   setHUDFlag(battleHint,'hidden',!message);
   if(message)setHUDText(battleHint,message);
 }
@@ -677,13 +690,13 @@ function updateOnboardingHUD(aimGuide,aimPhase,movedBattleGuide){
   const earlierComparison=practice?.firstPlay&&soloPlay.completed.some(record=>record.id!==practice.soloId)&&
     (!practice.prediction||practice.complete)&&!paused;
   setHUDFlag(practiceOpenSavedResult,'hidden',!earlierComparison);
-  const simple=usesSimpleAngles(),opening=isDirectCpuBattle()&&!!directOpening,details=opening&&directOpening.detailedAim;
-  setHUDFlag(simpleAngles,'hidden',!simple&&(!opening||details));
-  setHUDFlag(hud.aimDetails,'hidden',!opening);
+  const simple=usesSimpleAngles(),direct=isDirectCpuBattle(),details=direct&&directAimDetailed;
+  setHUDFlag(simpleAngles,'hidden',!simple&&(!direct||details));
+  setHUDFlag(hud.aimDetails,'hidden',!direct);
   setHUDFlag(hud.aimDetails,'disabled',!aimGuide||charging);
   setHUDAttribute(hud.aimDetails,'aria-expanded',String(details));
   setHUDText(hud.aimDetails,details?'빠른 각도':'자세히 조준');
-  setHUDFlag(hud.fineAngles,'hidden',simple||(opening&&!details));
+  setHUDFlag(hud.fineAngles,'hidden',simple||(direct&&!details));
   for(const button of simpleAngleButtons){
     const angle=Number(button.dataset.simpleAngle);
     setHUDFlag(button,'disabled',!aimGuide||!!firstBattleReleaseUntil||guidePhase==='move'||(practice?.firstPlay&&angle!==(practice.previous?60:30)));

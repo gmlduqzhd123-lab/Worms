@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="47">
+<meta name="wormfront-version" content="48">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -69,10 +69,11 @@
   <div id="fieldViews" aria-label="전장 화면 보기" role="group" hidden>
     <button type="button" class="toolBtn" id="overviewBtn" aria-pressed="false">전장 전체 보기</button>
     <button type="button" class="toolBtn" id="followBtn">내 봇으로 돌아가기</button>
+    <button type="button" class="toolBtn" id="lastDirectShotBtn" aria-haspopup="dialog" hidden>지난 발 보기</button>
   </div>
   <div id="angleControls" aria-label="각도 조준">
     <div id="aimStatus"><div id="aimReadout"></div><button type="button" id="flipAim" class="toolBtn" hidden>방향 바꾸기</button></div>
-    <div id="simpleAngles" aria-label="처음 조준 각도" role="group" hidden><button type="button" class="toolBtn" data-simple-angle="30" aria-pressed="false">낮게 30°</button><button type="button" class="toolBtn" data-simple-angle="60" aria-pressed="false">높게 60°</button></div>
+    <div id="simpleAngles" aria-label="빠른 조준 각도" role="group" hidden><button type="button" class="toolBtn" data-simple-angle="30" aria-pressed="false">낮게 30°</button><button type="button" class="toolBtn" data-simple-angle="60" aria-pressed="false">높게 60°</button></div>
     <div id="fineAngles"><button type="button" class="toolBtn" id="aimMinus" aria-label="조준 각도 1도 낮추기">−1°</button><select id="aimPreset" aria-label="조준 각도 선택"><option value="custom" id="aimCurrent" disabled>45°</option><option value="0">0°</option><option value="30">30°</option><option value="45">45°</option><option value="60">60°</option><option value="90">90°</option></select><button type="button" class="toolBtn" id="aimPlus" aria-label="조준 각도 1도 높이기">+1°</button></div>
     <button type="button" class="toolBtn" id="aimDetailsBtn" aria-controls="fineAngles" aria-expanded="false" hidden>자세히 조준</button>
     <button type="button" class="toolBtn" id="previewFitBtn" aria-pressed="false">날아갈 길 보기</button></div>
@@ -249,6 +250,12 @@
 <dialog id="guideDialog" class="gameDialog" aria-labelledby="guideTitle"><div class="dialogHead"><span id="guideProgress">01 / 06</span><button class="btn ghost" id="guideClose" aria-label="가이드 닫기">닫기</button></div><div id="guideArt"></div><h2 id="guideTitle"></h2><p id="guideBody"></p><p id="guideHint" class="guideHint"></p><div class="dialogActions"><button class="btn ghost" id="guidePrev">이전</button><button class="btn primary" id="guideNext">다음</button></div></dialog>
 <dialog id="historyDialog" class="gameDialog" aria-labelledby="historyTitle"><div class="dialogHead"><h2 id="historyTitle">조준! 각도왕 대전 기록</h2><button class="btn ghost" id="historyClose">닫기</button></div><p>이 브라우저에서 끝까지 한 대전을 최대 30개까지 볼 수 있어요.</p><div id="historyList"></div><div class="dialogActions"><button class="btn ghost" id="clearHistory">기록 삭제</button><button class="btn primary" id="exportHistory">기록 파일 내보내기 (JSON)</button></div></dialog>
 <dialog id="weaponDialog" class="gameDialog" aria-labelledby="weaponDialogTitle"><div class="dialogHead"><h2 id="weaponDialogTitle">무기·도구 고르기</h2><button type="button" class="btn ghost" id="weaponDialogClose">닫기</button></div><div id="weaponGroups"></div></dialog>
+<dialog id="lastDirectShotDialog" class="gameDialog" aria-labelledby="lastDirectShotTitle" aria-describedby="lastDirectShotResult lastDirectShotAngle">
+  <h2 id="lastDirectShotTitle">지난 발</h2>
+  <p id="lastDirectShotResult"></p>
+  <p id="lastDirectShotAngle"></p>
+  <div class="dialogActions"><button type="button" class="btn primary" id="lastDirectShotClose">계속 조준하기</button></div>
+</dialog>
 <dialog id="lessonIntro" class="gameDialog" aria-labelledby="lessonIntroTitle">
   <div class="dialogHead"><h2 id="lessonIntroTitle">각도 알아보기</h2><button type="button" class="btn ghost" id="lessonClose">닫기</button></div>
   <p id="lessonPairPreset" hidden></p>

@@ -28,6 +28,10 @@ function trajectoryLabelPosition(x,y,width,minY=93,maxY=VH-149){
     return{left:px-half,right:px+half,top:py+offset-77,bottom:direct?py+12:py+offset-38};
   });
   const guide=direct?aimGuideState():null;
+  if(direct&&charging){
+    const {left,right,top,bottom}=ui.powerBox.getBoundingClientRect();
+    blocked.push({left,right,top,bottom});
+  }
   if(guide){
     const size=guide.radius+42;
     blocked.push({left:guide.x-(guide.facing<0?size:26),right:guide.x+(guide.facing>0?size:26),
@@ -53,7 +57,16 @@ function drawTrajectory(){
     drawPracticeTrack(practice,false);return;
   }
   const trace=getShotPreview();if(!trace)return;
-  ctx.save();strokeShotPath(trace.points,'rgba(255,228,155,.95)',2.2,[5,5]);
+  ctx.save();
+  if(trace.blast){
+    const {radius,ally}=trace.blast;
+    ctx.fillStyle=ally?'rgba(255,120,100,.22)':'rgba(255,214,120,.13)';
+    ctx.strokeStyle=ally?'#ffab98':'#ffd884';
+    ctx.lineWidth=1.8/cameraZoom;ctx.setLineDash([4/cameraZoom,3/cameraZoom]);
+    ctx.beginPath();ctx.arc(screenX(trace.end.x),screenY(trace.end.y),radius,0,Math.PI*2);
+    ctx.fill();ctx.stroke();
+  }
+  strokeShotPath(trace.points,'rgba(255,228,155,.95)',2.2,[5,5]);
   const rawX=screenX(trace.end.x)*cameraZoom,rawY=screenY(trace.end.y)*cameraZoom;
   const area=previewFit&&hud.root.classList.contains('soloFlightView')?soloFlightBounds:null;
   const top=area?.top??86,bottom=area?.bottom??Math.max(87,VH-136);
@@ -73,7 +86,7 @@ function drawTrajectory(){
   ctx.restore();
   ctx.font='700 10px system-ui';
   const label={water:'물에 닿을 곳',bounds:'전장 밖',range:'가장 먼 곳',anchor:'줄이 걸릴 곳',worm:'맞을 곳',fuse:'터질 곳',terrain:'떨어질 곳',limit:'예상 경로 끝'}[trace.end.event]||'도착할 곳';
-  const contact=isDirectCpuBattle()&&trace.hitTeam===0?'아군에 닿을 곳':label;
+  const contact=isDirectCpuBattle()&&trace.hitTeam===0?'아군에 닿을 곳':trace.blast?.ally?'아군 폭발 위험':label;
   const text=(outside?'화면 밖 · ':'')+contact,width=Math.min(VW-24,ctx.measureText(text).width+18);
   const position=trajectoryLabelPosition(x,y,width,area?top+10:93,area?bottom-10:VH-149);
   if(position){

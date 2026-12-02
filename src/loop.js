@@ -14,7 +14,7 @@ function update(dt,ts){
         if(charging&&!firstBattleReleaseUntil)firstBattleReleaseUntil=ts+FIRST_BATTLE_RELEASE_MS;
         if(!charging||ts>=firstBattleReleaseUntil){stopFirstBattleClock();return}
       }else{
-        if(directOpening&&!turnUsedWeapon)announceDirectTurn('시간이 다 되어 컴퓨터 차례예요.');
+        if(isDirectCpuBattle()&&!isCPU()&&!turnUsedWeapon)announceDirectTurn('시간이 끝나 발사하지 못했어요. 컴퓨터 차례예요.');
         nextTurn(isCPU()?0:600);
       }
     }

@@ -12,6 +12,7 @@ function canUseWeapon(id){return hasAmmo(id)||(id==='jetpack'&&jetpack)}
 function spend(id){if(limited.includes(id))teams[activeTeam].ammo[id]--}
 function shotPower(){return practice?.lockedPower??(charging?clamp((gameNow-chargeAt)/1600,.12,1):.12)}
 const FIRST_DIRECT_HOLD_MS=150;
+const DIRECT_RELEASE_WARNING_SECONDS=3;
 function canFireCurrent(){
   return !(isDirectCpuBattle()&&overview)&&!targetMode&&canAimCurrent()&&
     (!practice?.firstStep||practice.firstStep==='fire')&&canUseWeapon(selected);
@@ -164,7 +165,15 @@ function getShotPreview(){
   const key=[matchId,type,w.x,w.y,aim,facing,power,wind,waterY,terrainReadbacks,WW,WH,targetPoint?.x,targetPoint?.y,teams.flatMap(t=>t.worms).map(o=>[o.x,o.y,o.alive].join(':')).join(';'),JSON.stringify(girders)].join('|');
   if(shotPreviewCache?.key===key)return shotPreviewCache.value;
   const trace=type==='shotgun'?traceShotgun(w,power,aim,facing):type==='rope'?traceRope(w,aim,facing):traceShot(w,type,power,aim,facing,type==='homing'?targetPoint:null);
-  const value={...trace,type,power,angle:aim,face:facing};shotPreviewCache={key,value};return value;
+  const value={...trace,type,power,angle:aim,face:facing};
+  const balance=weaponBalance[type];
+  const {x,y,event}=trace.end;
+  if(isDirectCpuBattle()&&balance&&['terrain','worm','fuse'].includes(event)){
+    const {radius,damage}=balance;
+    const ally=teams[0].worms.some(bot=>bot.alive&&Math.round(damage*blastFalloff(dist(x,y,bot.x,bot.y),radius))>0);
+    value.blast={radius,ally};
+  }
+  shotPreviewCache={key,value};return value;
 }
 function shootShotgun(w,pwr){
   turnUsedWeapon=true;

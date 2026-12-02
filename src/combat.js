@@ -25,12 +25,13 @@ function visualBlast(x,y,r,kind='impact'){
   for(let i=0;i<(kind==='death'?12:9);i++)particles.push({x:x+rand(-8,8),y:y+rand(-7,7),vx:rand(-.8,.8),vy:rand(-1.8,-.4),life:rand(.85,1.25),maxLife:1.25,color:'#486778',size:rand(9,18),kind:'smoke'});
   if(particles.length>900)particles.splice(0,particles.length-900);
 }
+function blastFalloff(distance,radius){return 1-distance/radius}
 function explode(x,y,r=58,maxD=55,soundType=null){
   rememberImpact(x,y);
   boomSound(r,soundType);cameraShake=Math.max(cameraShake,Math.min(6,r*.07));visualBlast(x,y,r);
   if(practice?.duelPractice)return;
   carve(x,y,r*.77);
-  for(const t of teams)for(const w of t.worms){if(!w.alive)continue;const d=dist(x,y,w.x,w.y);if(d<r){const f=1-d/r,n=Math.max(.001,d);damage(w,maxD*f,(w.x-x)/n*f*4.4,(w.y-y)/n*f*4.4-1.4*f)}}
+  for(const t of teams)for(const w of t.worms){if(!w.alive)continue;const d=dist(x,y,w.x,w.y);if(d<r){const f=blastFalloff(d,r),n=Math.max(.001,d);damage(w,maxD*f,(w.x-x)/n*f*4.4,(w.y-y)/n*f*4.4-1.4*f)}}
   for(const m of mines)if(m.armed&&dist(x,y,m.x,m.y)<r*.72)m.timer=.12
 }
 function spawnCrate(){
