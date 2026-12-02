@@ -14,6 +14,9 @@ function battlePhase(){
   if(deploymentRetreatActive())return {id:'retreat',text:'설치한 폭탄에서 벗어나세요',timer:((deploymentRetreatUntil-gameNow)/1000).toFixed(1)};
   if(attackCommitted||turnLocked){const flying=projectiles.length||walkers.length||pendingEmissions;return {id:'resolve',text:flying?'공격 진행 중':healthAnimating()?'체력 감소 표시 중':deathPending()?'사망 연출 중':'충돌 화면 확인',timer:'…'}};
   if(retreatUntil>gameNow){
+    if(isDirectCpuBattle()&&!isCPU()){
+      return {id:'retreat',text:'잠깐 이동할 수 있어요',timer:((retreatUntil-gameNow)/1000).toFixed(1)+'초'};
+    }
     const text=beginnerBattle?(isCPU()?'결과를 기다려요':'곧 컴퓨터 차례예요'):'안전한 곳으로 후퇴';
     return {id:'retreat',text,timer:((retreatUntil-gameNow)/1000).toFixed(1)};
   }
@@ -77,6 +80,8 @@ const hud={
   session:document.getElementById('sessionControls'),preview:document.getElementById('previewFitBtn'),
   preset:document.getElementById('aimPreset'),custom:document.getElementById('aimCurrent'),
   angle:document.getElementById('aimReadout'),fireText:document.getElementById('fireButtonText'),
+  fireButton:document.querySelector('[data-act="fire"]'),returnToAim:document.getElementById('returnToAim'),
+  aimDetails:document.getElementById('aimDetailsBtn'),fineAngles:document.getElementById('fineAngles'),
   flipAim:document.getElementById('flipAim'),
   lowAngle:document.querySelector('#aimPreset [value="30"]'),highAngle:document.querySelector('#aimPreset [value="60"]'),
   exitMark:document.getElementById('directExitMark'),
@@ -140,6 +145,9 @@ function sessionSaveText(detail=false){
 }
 function syncBattleControls(aimGuide,canChoose){
   const move=canMoveCurrent(),fire=canFireCurrent();
+  const viewing=isDirectCpuBattle()&&overview&&canAimCurrent();
+  setHUDFlag(hud.returnToAim,'hidden',!viewing);
+  setHUDFlag(hud.fireButton,'hidden',viewing);
   for(const control of hud.controls){
     const action=control.dataset.act;
     const enabled=action==='fire'?fire:action==='jump'?canJumpCurrent():
@@ -208,8 +216,11 @@ function updateHUD(){
 
   const aimPhase=phase.id==='aim'||phase.id==='charge';
   const actor=practice?'연습봇':mode==='cpu'?(isCPU()?'컴퓨터 봇':'내 봇'):teams[activeTeam].name;
-  setHUDText(ui.subhud,(aimPhase&&isCPU()?(cpuStatus||'조준하는 중'):(actor+' · '+weaponNames[selected]))+
-    (phase.id==='retreat'?' · '+phase.text:sudden?' · 물이 올라와요':''));
+  const retreat=phase.id==='retreat';
+  const directRetreat=retreat&&isDirectCpuBattle()&&!isCPU()&&!deploymentRetreatActive();
+  setHUDText(ui.subhud,directRetreat?'컴퓨터 차례까지':
+    (aimPhase&&isCPU()?(cpuStatus||'조준하는 중'):(actor+' · '+weaponNames[selected]))+
+    (retreat?' · '+phase.text:sudden?' · 물이 올라와요':''));
   setHUDAttribute(hud.top,'data-team',String(activeTeam));
   setHUDFlag(hud.session,'hidden',!started);
   setHUDText(document.getElementById('sessionSaveNote'),sessionSaveText());
@@ -245,10 +256,12 @@ function updateHUD(){
   if(hud.root.classList.contains('playerTurn')!==playerTurn)hud.root.classList.toggle('playerTurn',playerTurn);
   if(hud.root.classList.contains('openingView')!==initialBattleView)hud.root.classList.toggle('openingView',initialBattleView);
   setHUDAttribute(hud.preview,'aria-pressed',String(previewFit));
+  setHUDText(hud.preview,isDirectCpuBattle()&&previewFit?'내 봇 화면으로 돌아가기':'날아갈 길 보기');
   setHUDAttribute(document.getElementById('overviewBtn'),'aria-pressed',String(overview));
   const angle=Math.round(-aim),preset=[0,30,45,60,90].includes(angle)?String(angle):'custom';
   const direct=isDirectCpuBattle(),directAim=direct&&aimGuide;
   if(hud.root.classList.contains('directBattle')!==direct)hud.root.classList.toggle('directBattle',direct);
+  hud.root.classList.toggle('directOpening',direct&&!!directOpening);
   setHUDText(hud.lowAngle,direct?'낮게 30°':'30°');
   setHUDText(hud.highAngle,direct?'높게 60°':'60°');
   setHUDText(hud.custom,angle+'°');
@@ -274,7 +287,7 @@ function updateHUD(){
   if(charging&&ui.power.style.width!==width)ui.power.style.width=width;
   const guidePracticePower=!!(practice?.duelPractice||
     (practice?.firstPlay&&practice.firstStep==='fire'&&!practice.previous))&&canFireCurrent();
-  const directCoach=!!directOpening&&aimGuide&&action==='발사';
+  const directCoach=direct&&!!directOpening&&aimGuide&&action==='발사';
   const showCoach=guideBattlePower||guidePracticePower||directCoach||(!practice&&turnNo===1&&!firstChargeStarted&&aimGuide&&action==='발사');
   setHUDFlag(hud.coach,'hidden',!showCoach);
   setHUDFlag(firstBattlePowerMeter,'hidden',!guideBattlePower&&!guidePracticePower);
@@ -292,7 +305,8 @@ function updateHUD(){
     if(firstBattleReleaseUntil)coach='지금 떼어요';
     setHUDText(hud.coach,coach);
   }else if(guidePracticePower)setHUDText(hud.coach,charging?'힘이 오르면 떼기':'누르고 힘 모으기');
-  else setHUDText(hud.coach,charging?'원하는 곳이면 떼기':directCoach?'꾹 눌러 힘 모으기':'누르고 있다가 떼기');
+  else if(charging)setHUDText(hud.coach,directCoach&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS?'조금 더 누르기':'원하는 곳이면 떼기');
+  else setHUDText(hud.coach,directCoach?'꾹 눌러 힘 모으기':'누르고 있다가 떼기');
   updateBattleHint(phase);
   const exit=directShot?.landing;
   const showExit=exit?.event==='bounds'&&['resolve','retreat'].includes(phase.id);
@@ -496,6 +510,7 @@ function setCameraZoom(value,sx=VW/2,sy=VH/2){
 function toggleOverview(){
   if(wormIntro||orientationBlocked||firstBattleNeedsReady||pairNeedsReady)return;
   if(overview){followWorm();return}
+  if(isDirectCpuBattle()){clearInput();finishTarget()}
   overview=true;
   setCameraZoom(Math.min(VW/WW,VH/WH));focusOn(WW/2,WH/2,true);
   showBattleHint('camera','화면을 끌면 전장을 살필 수 있어요. 내 봇으로 돌아가기를 눌러 복귀해요.');

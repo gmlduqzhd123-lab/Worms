@@ -52,12 +52,38 @@ async function verifyCpuTurns(page){
  assert.deepEqual(deadline,{scheduled:5150,skipped:true,playerControls:true,notice:'컴퓨터가 이번 차례를 넘겼어요.'});
  pass('A delayed CPU firing task misses its deadline and passes without attacking');
 }
+async function verifyDirectShotFeedback(page){
+ await fixture(page);
+ const result=await page.evaluate(()=>{
+   mode='cpu';wind=0;aim=0;facing=1;
+   const shooter=current();
+   teams[0].worms.push({...shooter,idx:1,name:'내캐릭2',x:shooter.x+100});
+   const preview=traceShot(shooter,'bazooka',.12,aim,facing);
+   directOpening={x:shooter.x,moved:false,aimed:true,detailedAim:false,shortPressUntil:0};
+   turnUsedWeapon=false;directShot=null;
+   fireStart();gameNow+=80;fireEnd();
+   const shortPressBlocked=!turnUsedWeapon&&!directShot&&!projectiles.length;
+   fireStart();gameNow+=170;fireEnd();
+   const step=()=>{gameNow+=FIXED_DT*1000;update(FIXED_DT,gameNow)};
+   for(let i=0;i<120&&!directShot.landing;i++)step();
+   const resultText=describeDirectShot(directShot);
+   for(let i=0;i<480&&!isCPU();i++)step();
+   cancelCombat(aiTimer);nextTurn(0);step();
+   return {shortPressBlocked,forecast:preview.hitTeam,resultText,next:directBattleHint(battlePhase())};
+ });
+ assert.equal(result.shortPressBlocked,true);
+ assert.equal(result.forecast,0);
+ assert.match(result.resultText,/아군에 맞았어요 · 내 팀 체력 −\d+/);
+ assert.match(result.next,/지난 발 0° · 힘 12% · 아군 피격 \/ 새 봇 시작 각도 45°/);
+ pass('The shot preview identifies a friendly hit, and the next player turn recalls the actual result');
+}
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port+'/';
  const channel=process.env.WORMFRONT_BROWSER_CHANNEL;browser=await chromium.launch({headless:true,...(channel&&channel!=='chromium'?{channel}:{})});
  const context=await browser.newContext({viewport:{width:1280,height:720},serviceWorkers:'block'});await context.addInitScript(()=>{window.requestAnimationFrame=()=>0});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.waitForFunction(()=>artReady);
  await verifyCpuTurns(page);
+ await verifyDirectShotFeedback(page);
  const rejectCases=[['owner',300,491],['enemy',600,491],['terrain',900,520],['terrain at edge',950,495],['left bounds',20,300],['right bounds',2590,300],['water',900,770],['top bounds',900,20],['NaN',NaN,300],['Infinity',Infinity,300]];
  for(const[name,x,y]of rejectCases){await fixture(page);const result=await page.evaluate(({x,y})=>{selected='girder';fireStart();const ammo=teams[0].ammo.girder;useTarget(x,y);return{count:girders.length,ammo:teams[0].ammo.girder===ammo,target:targetMode,locked:turnLocked,blocked:bodyBlocked(current(),current().x,current().y)}},{x,y});assert.deepEqual(result,{count:0,ammo:true,target:'girder',locked:false,blocked:false});pass('Reject '+name+' placement without ammo loss, trapped units or ending targeting')}
  await fixture(page);const overlap=await page.evaluate(()=>{girders=[{x:900,y:300,w:110,h:10}];selected='girder';fireStart();useTarget(940,300);return{count:girders.length,ammo:teams[0].ammo.girder,target:targetMode}});assert.deepEqual(overlap,{count:1,ammo:3,target:'girder'});pass('Reject overlapping platforms');

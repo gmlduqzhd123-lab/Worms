@@ -73,7 +73,8 @@ function drawTrajectory(){
   ctx.restore();
   ctx.font='700 10px system-ui';
   const label={water:'물에 닿을 곳',bounds:'전장 밖',range:'가장 먼 곳',anchor:'줄이 걸릴 곳',worm:'맞을 곳',fuse:'터질 곳',terrain:'떨어질 곳',limit:'예상 경로 끝'}[trace.end.event]||'도착할 곳';
-  const text=(outside?'화면 밖 · ':'')+label,width=Math.min(VW-24,ctx.measureText(text).width+18);
+  const contact=isDirectCpuBattle()&&trace.hitTeam===0?'아군에 닿을 곳':label;
+  const text=(outside?'화면 밖 · ':'')+contact,width=Math.min(VW-24,ctx.measureText(text).width+18);
   const position=trajectoryLabelPosition(x,y,width,area?top+10:93,area?bottom-10:VH-149);
   if(position){
     ctx.fillStyle='#102a3bed';ctx.beginPath();ctx.roundRect(position.x-width/2,position.y-11,width,22,6);ctx.fill();

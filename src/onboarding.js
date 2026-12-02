@@ -196,21 +196,40 @@ function showBattleHint(key,message){
   battleHintText=message;
   battleHintKey=key;
 }
+function directLandingText(landing,brief=false){
+  if(landing.event==='worm')return landing.hitTeam===0
+    ?(brief?'아군 피격':'아군에 맞았어요'):(brief?'상대 봇 명중':'상대 봇에 맞았어요');
+  if(brief)return {terrain:'땅',bounds:'전장 밖',water:'물',fuse:'폭발',range:'최대 거리'}[landing.event];
+  return {terrain:'땅에 떨어졌어요',bounds:'전장 밖으로 나갔어요',water:'물에 닿았어요',
+    fuse:'터졌어요',range:'가장 먼 곳까지 갔어요'}[landing.event];
+}
+function describeDirectShot(shot){
+  const ownDamage=Math.max(0,shot.ownHP-teamHP(0));
+  const enemyDamage=Math.max(0,shot.enemyHP-teamHP(1));
+  return shot.angle+'° · 힘 '+shot.power+'% · '+directLandingText(shot.landing)+
+    (ownDamage?' · 내 팀 체력 −'+ownDamage:'')+(enemyDamage?' · 상대 체력 −'+enemyDamage:'');
+}
 function directBattleHint(phase){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
   const shot=directShot,landing=shot?.landing;
   if(landing&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
-    const contact={terrain:'땅에 떨어졌어요',bounds:'전장 밖으로 나갔어요',water:'물에 닿았어요',
-      worm:'봇에 맞았어요',fuse:'터졌어요',range:'가장 먼 곳까지 갔어요'}[landing.event];
-    const damage=Math.max(0,shot.enemyHP-teamHP(1));
-    return shot.angle+'° · 힘 '+shot.power+'% · '+contact+(damage?' · 상대 체력 −'+damage:'');
+    return describeDirectShot(shot);
   }
-  if(directTurnNotice?.until>gameNow)return directTurnNotice.text;
+  if(overview&&!isCPU()&&phase.id==='aim')return '내 봇으로 돌아가 조준해요.';
+  const notice=directTurnNotice?.until>gameNow?directTurnNotice.text:'';
+  if(!isCPU()&&phase.id==='aim'&&lastDirectShot&&gameNow-turnStart<4500){
+    const last=lastDirectShot;
+    const summary='지난 발 '+last.angle+'° · 힘 '+last.power+'% · '+directLandingText(last.landing,true)+
+      ' / 새 봇 시작 각도 '+last.startAngle+'°';
+    return notice?notice+' · '+summary:summary;
+  }
+  if(notice)return notice;
   if(!directOpening||turnUsedWeapon||targetMode)return '';
-  if(phase.id==='charge')return '점선이 원하는 곳을 가리킬 때 떼어요.';
+  if(phase.id==='charge')return gameNow-chargeAt<FIRST_DIRECT_HOLD_MS?'조금 더 누르고 있어요.':'점선이 원하는 곳을 가리킬 때 떼어요.';
   if(phase.id!=='aim')return '';
   const fire=isMobileDevice()?'발사 버튼을':'스페이스바를';
   if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
+  if(directOpening.shortPressUntil>gameNow)return '꾹 눌러야 힘이 차요.';
   if(directOpening.aimed)return fire+' 꾹 눌러 힘을 모아요.';
   if(directOpening.moved)return '움직였어요 · 낮게 30° 또는 높게 60°를 골라요.';
   return isMobileDevice()?'화살표를 꾹 눌러 이동해 봐요.':'← 또는 → 키로 이동해 봐요.';
@@ -230,7 +249,9 @@ function updateBattleHint(phase){
   const openingHint=directBattleHint(phase);
   const nearby=openingHint&&normal&&directOpening&&turnLeft>10
     ?{mine:'감응타일 조심',water:'물 조심',crate:'상자가 가까워요'}[battleHintKey]:null;
-  const message=openingHint?(openingHint+(nearby?' · '+nearby:'')):normal?battleHintText:'';
+  const base=openingHint?(openingHint+(nearby?' · '+nearby:'')):normal?battleHintText:'';
+  const ally=isDirectCpuBattle()&&['aim','charge'].includes(phase.id)&&getShotPreview()?.hitTeam===0;
+  const message=ally?(base?base.replace(/\.$/,'')+' · ':'')+'아군에게 닿을 수 있어요.':base;
   setHUDFlag(battleHint,'hidden',!message);
   if(message)setHUDText(battleHint,message);
 }
@@ -656,8 +677,13 @@ function updateOnboardingHUD(aimGuide,aimPhase,movedBattleGuide){
   const earlierComparison=practice?.firstPlay&&soloPlay.completed.some(record=>record.id!==practice.soloId)&&
     (!practice.prediction||practice.complete)&&!paused;
   setHUDFlag(practiceOpenSavedResult,'hidden',!earlierComparison);
-  const simple=usesSimpleAngles();
-  setHUDFlag(simpleAngles,'hidden',!simple);
+  const simple=usesSimpleAngles(),opening=isDirectCpuBattle()&&!!directOpening,details=opening&&directOpening.detailedAim;
+  setHUDFlag(simpleAngles,'hidden',!simple&&(!opening||details));
+  setHUDFlag(hud.aimDetails,'hidden',!opening);
+  setHUDFlag(hud.aimDetails,'disabled',!aimGuide||charging);
+  setHUDAttribute(hud.aimDetails,'aria-expanded',String(details));
+  setHUDText(hud.aimDetails,details?'빠른 각도':'자세히 조준');
+  setHUDFlag(hud.fineAngles,'hidden',simple||(opening&&!details));
   for(const button of simpleAngleButtons){
     const angle=Number(button.dataset.simpleAngle);
     setHUDFlag(button,'disabled',!aimGuide||!!firstBattleReleaseUntil||guidePhase==='move'||(practice?.firstPlay&&angle!==(practice.previous?60:30)));

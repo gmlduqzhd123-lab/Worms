@@ -27,7 +27,7 @@ let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=fals
 const CPU_PLAYER_TURN_SECONDS=60,CPU_TURN_SECONDS=5;
 let activeTeam=0,activeIdx=[0,0],turnSec=45,turnLeft=45,turnStart=0,turnLocked=false,turnNo=0,sdAt=20,sudden=false;
 let selected='bazooka',aim=-45,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
-let playerWeapon='bazooka',directOpening=null,directShot=null,directTurnNotice=null;
+let playerWeapon='bazooka',directOpening=null,directShot=null,lastDirectShot=null,directTurnNotice=null;
 let targetMode=null,targetPoint=null,shotgunRemain=0,rope=null,jetpack=false,jetFuel=0;
 let projectiles=[],particles=[],explosions=[],damageLabels=[],mines=[],crates=[],girders=[],clouds=[],walkers=[];
 let worldTime=0,last=performance.now(),cameraShake=0,crateRate=.58,initialMineCount=10;

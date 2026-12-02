@@ -200,6 +200,23 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
 #aimStatus:has(#flipAim:not([hidden])) #aimReadout{position:static;transform:none}
 #aimStatus #flipAim{min-height:34px;padding-inline:7px;white-space:nowrap}
 #ui.directBattle #angleControls select{width:80px}
+#fineAngles{display:flex;align-items:center;gap:inherit}
+#ui.directBattle #previewFitBtn{max-width:90px;white-space:normal;word-break:keep-all}
+#returnToAim{
+  min-height:44px;width:105px;padding:4px 7px;border-radius:10px;
+  background:#ffe49b;color:#122a3a;font-size:11px;line-height:1.25;word-break:keep-all;
+}
+html[data-mobile="false"] #ui.directBattle.directOpening #mobile{left:430px}
+@media(min-width:541px) and (max-width:640px){
+  html[data-mobile="true"][data-portrait="false"] #ui.directOpening #angleControls{
+    left:calc(max(8px,var(--safe-left)) + 148px);transform:none;
+  }
+}
+@media(max-width:540px){
+  html[data-mobile="true"][data-portrait="false"] #ui.directOpening #angleControls{
+    left:55%;bottom:calc(116px + var(--safe-bottom));
+  }
+}
 @media(max-width:680px){
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #mobile :is([data-act="aimup"],[data-act="aimdown"]){display:none}
 }

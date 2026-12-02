@@ -133,6 +133,15 @@ aimPreset.addEventListener('change',()=>{
   if(aimPreset.value!=='custom'&&setAimElevation(Number(aimPreset.value))&&returnFocus)canvas.focus({preventScroll:true});
 });
 document.getElementById('previewFitBtn').addEventListener('click',togglePreviewFit);
+document.getElementById('aimDetailsBtn').addEventListener('click',()=>{
+  if(!directOpening||!canShowAimGuide()||charging)return;
+  directOpening.detailedAim=!directOpening.detailedAim;
+  updateHUD();
+});
+document.getElementById('returnToAim').addEventListener('click',()=>{
+  followWorm();
+  canvas.focus({preventScroll:true});
+});
 const heldControls=new Map();
 function controlKey(action){return{left:'a',right:'d',aimup:'ArrowUp',aimdown:'ArrowDown',rise:'w',descend:'s',ropein:'w',ropeout:'s'}[action]}
 function syncHeldKeys(){for(const k of ['a','d','ArrowUp','ArrowDown','w','s'])keys[k]=[...heldControls.values()].some(a=>controlKey(a)===k)}

@@ -11,7 +11,11 @@ function hasAmmo(id){return !limited.includes(id)||teams[activeTeam].ammo[id]>0}
 function canUseWeapon(id){return hasAmmo(id)||(id==='jetpack'&&jetpack)}
 function spend(id){if(limited.includes(id))teams[activeTeam].ammo[id]--}
 function shotPower(){return practice?.lockedPower??(charging?clamp((gameNow-chargeAt)/1600,.12,1):.12)}
-function canFireCurrent(){return !targetMode&&canAimCurrent()&&(!practice?.firstStep||practice.firstStep==='fire')&&canUseWeapon(selected)}
+const FIRST_DIRECT_HOLD_MS=150;
+function canFireCurrent(){
+  return !(isDirectCpuBattle()&&overview)&&!targetMode&&canAimCurrent()&&
+    (!practice?.firstStep||practice.firstStep==='fire')&&canUseWeapon(selected);
+}
 
 function beginTargeting(type){
   if(!hasAmmo(type)){toast('남은 수량이 없어요.');return}
@@ -49,7 +53,13 @@ function fireStart(){
   }
 }
 function fireEnd(){
-  if(!charging||paused||gameOver||turnLocked||retreatUntil>gameNow)return;
+  if(!charging||paused||gameOver||turnLocked||retreatUntil>gameNow||(isDirectCpuBattle()&&overview))return;
+  if(isDirectCpuBattle()&&directOpening&&!turnUsedWeapon&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS){
+    charging=false;ui.powerBox.classList.remove('show');
+    directOpening.shortPressUntil=gameNow+2400;
+    updateHUD();
+    return;
+  }
   const pwr=shotPower(),w=current();
   if(practice&&w)capturePracticeShot(getShotPreview()||traceShot(w,selected,pwr,aim,facing),pwr);
   charging=false;firstBattleReleaseUntil=0;ui.powerBox.classList.remove('show');if(!w)return;
@@ -83,11 +93,11 @@ function createBallistic(type,w,pwr,ang,face,target=null){
 }
 function startDirectShot(w,ang,power){
   if(!isDirectCpuBattle()||w.team!==0)return null;
-  directShot={angle:Math.round(-ang),power:Math.round(power*100),enemyHP:teamHP(1),landing:null};
+  directShot={angle:Math.round(-ang),power:Math.round(power*100),ownHP:teamHP(0),enemyHP:teamHP(1),landing:null};
   return directShot;
 }
-function markDirectLanding(shot,x,y,event){
-  if(shot)shot.landing={x,y,event,at:gameNow};
+function markDirectLanding(shot,x,y,event,hitTeam=null){
+  if(shot)shot.landing={x,y,event,hitTeam,at:gameNow};
 }
 function spawnBallistic(type,w,pwr,ang,face,target=null){
   const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
@@ -125,13 +135,15 @@ function advanceBallistic(p,dt){
       }
       return 'terrain'
     }
-    for(const t of teams)for(const w of t.worms){if(w.alive&&w!==p.owner&&dist(p.x,p.y,w.x,w.y)<w.r+p.r)return 'worm'}
+    for(const t of teams)for(const w of t.worms){
+      if(w.alive&&w!==p.owner&&dist(p.x,p.y,w.x,w.y)<w.r+p.r){p.hitTeam=w.team;return 'worm'}
+    }
   }
   return null
 }
 function traceShot(w,type,pwr,ang,face,target=null){
   const p=createBallistic(type,w,pwr,ang,face,target),points=[{x:p.x,y:p.y}],maxSteps=Math.ceil(p.life/FIXED_DT)+1;let bounces=0;
-  for(let i=0;i<maxSteps;i++){const before=p.bounce,event=advanceBallistic(p,FIXED_DT);if(before>p.bounce)bounces++;if(i%2===0||before>p.bounce||event)points.push({x:p.x,y:p.y});if(event)return{points,end:{x:p.x,y:p.y,event},steps:i+1,bounces}}
+  for(let i=0;i<maxSteps;i++){const before=p.bounce,event=advanceBallistic(p,FIXED_DT);if(before>p.bounce)bounces++;if(i%2===0||before>p.bounce||event)points.push({x:p.x,y:p.y});if(event)return{points,end:{x:p.x,y:p.y,event},hitTeam:p.hitTeam??null,steps:i+1,bounces}}
   return{points,end:{x:p.x,y:p.y,event:'limit'},steps:maxSteps,bounces};
 }
 function traceShotgun(w,pwr,ang,face){
@@ -139,7 +151,7 @@ function traceShotgun(w,pwr,ang,face){
   for(let i=0;i<range/step;i++){x+=Math.cos(rad)*face*step;y+=Math.sin(rad)*step;
     for(const t of teams)for(const o of t.worms)if(o.alive&&o!==w&&dist(x,y,o.x,o.y)<o.r+3){hit=o;break}
     if(hit||pointBlocked(x,y)||x<0||x>WW||y<0||y>WH){event=hit?'worm':pointBlocked(x,y)?'terrain':'bounds';break}}
-  points.push({x,y});return{points,end:{x,y,event},hit,bounces:0};
+  points.push({x,y});return{points,end:{x,y,event},hit,hitTeam:hit?.team??null,bounces:0};
 }
 function traceRope(w,ang,face){
   const rad=ang*Math.PI/180,points=[{x:w.x,y:w.y}];let x=w.x,y=w.y,event='range';
@@ -160,7 +172,7 @@ function shootShotgun(w,pwr){
   const directReport=startDirectShot(w,aim,pwr);
   const trace=traceShotgun(w,pwr,aim,facing),{x,y}=trace.end,hit=trace.hit;
   if(report)report.landing={...trace.end};
-  markDirectLanding(directReport,x,y,trace.end.event);
+  markDirectLanding(directReport,x,y,trace.end.event,hit?.team);
   rememberImpact(x,y);carve(x,y,15);burst(x,y,'#ffe3a0',9);if(hit)damage(hit,25,(hit.x-w.x>0?1:-1)*1.8,-1.4);shotgunRemain--;playSFX('shotgun');
   if(shotgunRemain>0){toast('확산포 한 발 남았어요.',1400);updateHUD()}else startRetreat(2.6);
 }
@@ -248,7 +260,7 @@ function projectileStep(p,dt){
   }
   const bounces=p.bounce,event=advanceBallistic(p,dt);if(p.bounce<bounces)playSFX('bounce');if(!event)return false;
   if(p.pairReport)p.pairReport.landing={x:p.x,y:p.y,event};
-  markDirectLanding(p.directReport,p.x,p.y,event);
+  markDirectLanding(p.directReport,p.x,p.y,event,p.hitTeam);
   const firstReport=p.firstBattleReport,opponent=firstReport?.opponent,hpBefore=opponent?.hp;
   if(firstReport){
     firstReport.event=event;
