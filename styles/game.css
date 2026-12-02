@@ -206,7 +206,6 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
   min-height:44px;width:105px;padding:4px 7px;border-radius:10px;
   background:#ffe49b;color:#122a3a;font-size:11px;line-height:1.25;word-break:keep-all;
 }
-html[data-mobile="false"] #ui.directBattle #mobile{left:430px}
 @media(min-width:541px) and (max-width:640px){
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #angleControls{
     left:calc(max(8px,var(--safe-left)) + 148px);transform:none;
@@ -614,6 +613,7 @@ html[data-mobile="false"] #helpAccess{top:74px}
 
 @media(min-width:901px){
   html[data-mobile="false"] #ui:not(.practicing) #mobile{left:360px}
+  html[data-mobile="false"] #ui.directBattle #mobile{left:430px}
   html[data-mobile="false"] #ui.playerTurn #utilityControls{
     display:flex;left:12px;right:auto;bottom:180px;align-items:center}
 }

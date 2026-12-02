@@ -65,10 +65,16 @@ async function verifyQuickBattle(page,name,touch){
   await page.keyboard.press('Space');
   assert.match(await page.locator('#battleHint').innerText(),/꾹 눌러야 힘이 차요/);
   assert.equal(await page.evaluate(()=>!canFireCurrent()||turnUsedWeapon||projectiles.length>0),false);
+  const controlsOverlap=await page.evaluate(()=>{
+    const fire=document.querySelector('[data-act="fire"]').getBoundingClientRect();
+    const angles=document.getElementById('angleControls').getBoundingClientRect();
+    return fire.left<angles.right&&fire.right>angles.left&&fire.top<angles.bottom&&fire.bottom>angles.top;
+  });
+  assert.equal(controlsOverlap,false,name+': the angle and fire controls must not overlap');
   const fire=await page.locator('[data-act="fire"]').boundingBox();
   const y=fire.y+fire.height/2;
   await page.mouse.move(fire.x+fire.width/2,y);await page.mouse.down();
-  await page.waitForFunction(()=>charging&&gameNow-chargeAt>=180);
+  await page.waitForFunction(()=>charging&&gameNow-chargeAt>=180,undefined,{timeout:3500});
   await page.mouse.move(fire.x-16,y);await page.mouse.up();
   assert.equal(await page.evaluate(()=>charging||turnUsedWeapon||projectiles.length>0),false);
   assert.match(await page.locator('#battleHint').innerText(),/발사를 취소했어요/);
