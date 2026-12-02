@@ -482,6 +482,7 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 .homePlay #start{border-color:#ffde85}
 .homePlay #start strong{font-size:19px}
 .homePlay small{font-size:12px;font-weight:600;word-break:keep-all}
+.homeGoal{grid-column:1/-1;margin:0;font-size:12px;color:#d8edf2;line-height:1.35;word-break:keep-all}
 #homeSupport,#portraitHelp{border:1px solid #557789;border-radius:10px;padding:0 12px;background:#09223280}
 #homeSupport>summary,#portraitHelp>summary{padding:10px 0;cursor:pointer;color:#ffe08a;font-weight:800}
 #homeSupport[open],#portraitHelp[open]{padding-bottom:10px}
@@ -530,6 +531,7 @@ html[data-mobile="false"] #helpAccess{top:74px}
 .shortBattleLegend .launchMark::before{background:#ffad9c;border-radius:50%}
 .shortBattleLegend .targetMark::before{background:#85edc8}
 .shortBattleLegend .landingMark::before{border:1px solid #ffe49b;transform:rotate(45deg)}
+.shortBattleLegend strong{color:#ffe49b;white-space:nowrap}
 .shortBattleLegend .boundaryMark::before{
   border:0;transform:none;background:linear-gradient(45deg,transparent 40%,#ffe49b 42% 58%,transparent 60%),linear-gradient(-45deg,transparent 40%,#ffe49b 42% 58%,transparent 60%)
 }

@@ -49,7 +49,14 @@ function drawHealthLabel(w,x,y){
  const compact=VH<=320&&(initialBattleView||wormIntro?.overview);
  const actor=practice||mode!=='cpu'?'':w.team===0?'내 봇':'컴퓨터 봇';
  const name=actor&&(beginnerBattle||(!wormIntro&&w===current()))?actor:w.name;
- ctx.save();ctx.translate(x,y);ctx.scale(1/cameraZoom,1/cameraZoom);x=0;y=(compact?18:0)-Math.max(0,(cameraZoom-1)*34);ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#102337';ctx.font=compact?'800 9px system-ui':'800 12px system-ui';ctx.strokeText(name,x,y-64);ctx.fillStyle=teams[w.team].color;ctx.fillText(name,x,y-64);
+ const openingPlayer=initialBattleView&&w===current()&&isDirectCpuBattle();
+ ctx.save();ctx.translate(x,y);ctx.scale(1/cameraZoom,1/cameraZoom);x=0;y=(compact?18:0)-Math.max(0,(cameraZoom-1)*34);
+ if(openingPlayer){
+   ctx.fillStyle='#102337';ctx.strokeStyle='#ffe49b';ctx.lineWidth=1;
+   ctx.beginPath();ctx.roundRect(-24,y-77,48,41,6);ctx.fill();ctx.stroke();
+ }
+ ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#102337';ctx.font=compact?'800 9px system-ui':'800 12px system-ui';
+ ctx.strokeText(name,x,y-64);ctx.fillStyle=openingPlayer?'#ffe49b':teams[w.team].color;ctx.fillText(name,x,y-64);
  ctx.font=compact?'900 10px system-ui':'900 12px system-ui';ctx.strokeText('체력 '+hp,x,y-48);ctx.fillStyle=animating?'#ffdd8b':'#fff8df';ctx.fillText('체력 '+hp,x,y-48);
  ctx.fillStyle='#102337';ctx.fillRect(x-18,y-43,36,5);if(animating){ctx.fillStyle='#ffd387';ctx.fillRect(x-17,y-42,34*a.from/100,3)}ctx.fillStyle=animating?'#ff7373':teams[w.team].color;ctx.fillRect(x-17,y-42,34*hp/100,3);ctx.restore();
 }

@@ -85,6 +85,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   document.getElementById('pairDownloadStatus').textContent='';
   firstChargeStarted=false;
   playerWeapon='bazooka';directOpening=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
+  directDirectionNotice=null;
   document.getElementById('ui').classList.toggle('practicing',training);
   document.getElementById('ui').classList.toggle('pairedBattle',pairPractice);
   document.getElementById('ui').classList.remove('comparing');
@@ -213,11 +214,13 @@ function beginTurn(startingFace=null,startingAngle=null){
   turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;
   directAimDetailed=false;
   directOpening=isDirectCpuBattle()&&turnNo===1?{x:w.x,moved:false,aimed:false,shortPressUntil:0}:null;
+  directDirectionNotice=isDirectCpuBattle()&&!isCPU()&&turnNo>1?{until:0}:null;
   if(overview){overview=false;cameraZoom=1}
   camera.manualUntil=0;focusOn(w.x,w.y,true);
   if(!practice&&!pairNeedsReady&&!firstBattleNeedsReady){toast(playerTurnLabel()+' · '+w.name,1200);playSFX('turn')}
+  initialBattleView=!practice&&turnNo===1;
   updateHUD();
-  initialBattleView=!practice&&turnNo===1;if(initialBattleView)fitBattleView();
+  if(initialBattleView)fitBattleView();
   if(pairNeedsReady){savePairCheckpoint();updateHUD();renderPairReadyMap();document.getElementById('pairReadyAction').focus()}
   if(firstBattleNeedsReady){
     renderFirstBattleReady();
@@ -247,6 +250,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 function returnToStart(){
   practice=null;
   directOpening=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
+  directDirectionNotice=null;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
   firstBattleComparison=null;firstBattleSetup=null;firstBattleSessionId=null;firstBattlePreviewPower=null;
   pairedLessonBattle=false;

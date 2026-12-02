@@ -244,6 +244,7 @@ function renderDirectShotMap({origin,landing,face}){
   endLabel.classList.toggle('boundaryMark',outside);
   const direction=face<0?'왼쪽 발사':'오른쪽 발사';
   setHUDText(document.getElementById('lastDirectShotDirection'),direction);
+  setHUDText(document.getElementById('lastDirectShotDistance'),'가로 거리 '+cells(Math.abs(landing.x-origin.x)/10));
   setHUDAttribute(map,'aria-label','지난 발의 출발점과 도착점 · '+direction+' · '+directLandingText(landing));
 }
 function directWeaponHint(){
@@ -257,26 +258,38 @@ function directWeaponHint(){
     default:return weaponUses[selected]||'';
   }
 }
+function facesAwayFromNearestEnemy(bot){
+  const enemy=nearestEnemy(bot);
+  return !!enemy&&(enemy.x-bot.x)*facing<0;
+}
+function directFacingText(){return (facing<0?'왼쪽':'오른쪽')+'을 향해요.'}
 function directBattleHint(phase,trace=null){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
   const shot=directShot,landing=shot?.landing;
-  if(landing&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
-    return shot.result??describeDirectShot(shot);
-  }
   const playerAiming=!isCPU()&&phase.id==='aim';
   const finishingSoon=turnLeft<=DIRECT_RELEASE_WARNING_SECONDS;
+  if(landing&&playerAiming&&shotgunRemain===1&&!overview){
+    const result=describeDirectShot(shot).replace(/\.$/,'');
+    return (finishingSoon?'곧 차례가 끝나요. ':'')+'첫 발 · '+result+' · 두 번째 발을 눌러요.';
+  }
+  if(landing&&(!playerAiming||!overview)&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
+    return shot.result??describeDirectShot(shot);
+  }
   if(overview&&playerAiming)return (finishingSoon?'곧 차례가 끝나요. ':'전체 보기 · ')+'내 봇으로 돌아가 조준해요.';
   if(!isCPU()&&phase.id==='charge'){
     const waitForCharge=directOpening&&!turnUsedWeapon&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS;
+    const pointerCharge=hasHeldFirePointer();
     let guide='점선이 원하는 곳을 가리킬 때 떼어요';
     if(trace){
       const x=screenX(trace.end.x)*cameraZoom,y=screenY(trace.end.y)*cameraZoom;
       if(trace.end.event==='bounds')guide='전장 밖으로 나갈 수 있어요';
-      else if(!previewFit&&(x<0||x>VW||y<0||y>VH))guide='도착점이 화면 밖이에요. 날아갈 길 보기를 눌러요';
+      else if(!previewFit&&(x<0||x>VW||y<0||y>VH))guide=pointerCharge&&isMobileDevice()
+        ?'도착점이 화면 밖이에요. 다른 손가락으로 날아갈 길 보기를 눌러요'
+        :'도착점이 화면 밖이에요. 날아갈 길 보기를 눌러요';
     }
     if(waitForCharge)guide='조금 더 누르고 있어요';
     if(finishingSoon)guide='시간이 끝나기 전에 떼면 발사돼요';
-    return guide+(hasHeldFirePointer()?' · 버튼 밖에서 떼면 취소.':' · Esc로 취소.');
+    return guide+(pointerCharge?' · 버튼 밖에서 떼면 취소.':' · Esc로 취소.');
   }
   if(playerAiming){
     if(aimPresetNeedsConfirm())return finishingSoon?'Enter로 조준을 끝내요. 시간이 얼마 남지 않았어요.':'각도를 고른 뒤 Enter로 조준을 끝내요.';
@@ -284,6 +297,9 @@ function directBattleHint(phase,trace=null){
     const instruction=directWeaponHint();
     if(instruction)return (finishingSoon?'곧 차례가 끝나요. ':'')+instruction;
     if(finishingSoon)return '곧 차례가 끝나요. 시간 안에 눌렀다 떼어요.';
+    if(directDirectionNotice?.until>gameNow&&canShowAimGuide()&&facesAwayFromNearestEnemy(current())){
+      return directFacingText()+' 방향 바꾸기로 돌 수 있어요.';
+    }
   }
   const notice=directTurnNotice?.until>gameNow?directTurnNotice.text:'';
   if(playerAiming&&lastDirectShot&&gameNow-turnStart<4500){
@@ -298,11 +314,12 @@ function directBattleHint(phase,trace=null){
   const fire=isMobileDevice()?'발사 버튼을':'스페이스바를';
   if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
   if(directOpening.shortPressUntil>gameNow)return '꾹 눌러야 힘이 차요.';
-  const firingHint=fire+' 꾹 눌러 힘을 모아요.';
+  const touchPreview=isMobileDevice()&&!previewFit;
+  const firingHint=touchPreview?'한 손가락으로 쏠 땐 날아갈 길 보기를 먼저 켜요.':fire+' 꾹 눌러 힘을 모아요.';
   if(directOpening.moved){
-    const bot=current(),enemy=nearestEnemy(bot);
-    const direction=(facing<0?'왼쪽':'오른쪽')+'을 향해요.';
-    if(enemy&&(enemy.x-bot.x)*facing<0)return direction+' 방향 바꾸기로 돌 수 있어요.';
+    const direction=directFacingText();
+    if(facesAwayFromNearestEnemy(current()))return direction+' 방향 바꾸기로 돌 수 있어요.'+
+      (touchPreview&&directOpening.aimed?' '+firingHint:'');
     return direction+' '+(directOpening.aimed?firingHint:'30° 또는 60°를 골라요.');
   }
   if(directOpening.aimed)return firingHint;
@@ -877,15 +894,14 @@ skipFirstGuide.addEventListener('click',()=>{
   setAimElevation(30);
   canvas.focus({preventScroll:true});
 });
-simpleAngles.addEventListener('click',event=>{
-  const button=event.target.closest('[data-simple-angle]');
-  if(!button||button.disabled)return;
+simpleAngleButtons.forEach(button=>bindChargeButton(button,()=>{
+  if(button.disabled)return;
   if(practice?.firstStep==='angle')practice.firstStep='fire';
   if(setAimElevation(Number(button.dataset.simpleAngle))){
     if(practice?.duelPractice)saveShortBattleCheckpoint();
-    canvas.focus({preventScroll:true});
+    if(!charging)canvas.focus({preventScroll:true});
   }
-});
+}));
 function focusHomeStart(){
   if(!orientationBlocked&&!document.querySelector('dialog[open]')){
     document.getElementById('start').focus({preventScroll:true});

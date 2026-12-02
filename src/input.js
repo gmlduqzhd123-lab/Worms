@@ -88,7 +88,7 @@ mini.addEventListener('pointerdown',e=>{const r=mini.getBoundingClientRect();foc
 document.getElementById('zoomIn').addEventListener('click',()=>setCameraZoom(cameraZoom*1.2));
 document.getElementById('zoomOut').addEventListener('click',()=>setCameraZoom(cameraZoom/1.2));
 document.getElementById('overviewBtn').addEventListener('click',toggleOverview);
-function bindViewButton(button,changeView){
+function bindChargeButton(button,activate){
   let heldTouch=null,handledTouch=null;
   button.addEventListener('pointerdown',e=>{
     handledTouch=null;
@@ -100,17 +100,17 @@ function bindViewButton(button,changeView){
     if(heldTouch!==e.pointerId)return;
     heldTouch=null;
     if(!button.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
-    // Touch can change the view even when the browser does not generate a click.
+    // A second touch may not generate a click while the shot is held.
     handledTouch=e.pointerId;
-    changeView();
+    activate();
   });
   button.addEventListener('pointercancel',e=>{if(heldTouch===e.pointerId)heldTouch=null});
   button.addEventListener('click',e=>{
     if(e.detail>0&&handledTouch!==null&&(e.pointerId===handledTouch||e.pointerId===undefined))return;
-    changeView();
+    activate();
   });
 }
-bindViewButton(document.getElementById('followBtn'),followWorm);
+bindChargeButton(document.getElementById('followBtn'),followWorm);
 document.getElementById('endTurnBtn').addEventListener('click',requestPlayerEndTurn);
 document.getElementById('targetCancel').addEventListener('click',cancelTargetSelection);
 
@@ -142,8 +142,8 @@ document.getElementById('quitCancel').addEventListener('click',()=>document.getE
 document.getElementById('quitDialog').addEventListener('close',()=>closeGameDialog());
 document.getElementById('quitConfirm').addEventListener('click',()=>{returnToStart();document.getElementById('quitDialog').close()});
 document.getElementById('battleOptions').addEventListener('click',e=>{if(document.documentElement.dataset.mobile==='true'&&e.target.closest('#helpAccess button,#cameraControls button'))document.getElementById('battleOptions').open=false});
-document.getElementById('aimMinus').addEventListener('click',()=>nudgeAim(-1));
-document.getElementById('aimPlus').addEventListener('click',()=>nudgeAim(1));
+bindChargeButton(document.getElementById('aimMinus'),()=>nudgeAim(-1));
+bindChargeButton(document.getElementById('aimPlus'),()=>nudgeAim(1));
 document.getElementById('flipAim').addEventListener('click',()=>{
   if(!isDirectCpuBattle()||!canShowAimGuide()||charging)return;
   facing=-facing;
@@ -167,7 +167,7 @@ aimPreset.addEventListener('change',()=>{
   const returnFocus=aimPresetPointer==='mouse';
   if(aimPreset.value!=='custom'&&setAimElevation(Number(aimPreset.value))&&returnFocus)canvas.focus({preventScroll:true});
 });
-bindViewButton(hud.preview,togglePreviewFit);
+bindChargeButton(hud.preview,togglePreviewFit);
 document.getElementById('aimDetailsBtn').addEventListener('click',e=>{
   if(!isDirectCpuBattle()||!canShowAimGuide()||charging)return;
   directAimDetailed=!directAimDetailed;

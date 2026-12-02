@@ -81,7 +81,9 @@ async function verifyDirectShotFeedback(page){
    }
    return {shortPressBlocked,forecast:preview.hitTeam,resultText,next:directBattleHint(battlePhase()),
      resultBeforeRetreat,recorded:lastDirectShot?.result,quickAngles:!simpleAngles.hidden,
-     launch:lastDirectShot?.origin,forecastLaunch:preview.points[0],launchMarker,landingMarker};
+     launch:lastDirectShot?.origin,forecastLaunch:preview.points[0],launchMarker,landingMarker,
+     horizontalDistance:Math.abs(lastDirectShot.landing.x-lastDirectShot.origin.x),
+     distanceText:document.getElementById('lastDirectShotDistance').textContent};
  });
  assert.equal(result.shortPressBlocked,true);
  assert.equal(result.forecast,0);
@@ -92,6 +94,7 @@ async function verifyDirectShotFeedback(page){
  assert.equal(result.quickAngles,true);
  assert.deepEqual(result.launch,result.forecastLaunch);
  assert.ok(result.launchMarker&&result.landingMarker);
+ assert.equal(result.distanceText,`가로 거리 ${(Math.round(result.horizontalDistance)/10).toFixed(1)}칸`);
  pass('The shot preview identifies a friendly hit, and the next player turn recalls the actual result');
 }
 async function verifyBlastForecast(page){

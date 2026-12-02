@@ -45,6 +45,10 @@ function wormStep(w,dt){
         cameraZoom=Math.max(.72,cameraZoom);camera.manualUntil=0;focusOn(w.x,w.y,true);
       }
     }
+    if(can&&!knocked&&directDirectionNotice&&!directDirectionNotice.until&&(w.x-oldX)*facing>.2&&
+      (keys.a||keys.d||keys.ArrowLeft||keys.ArrowRight)&&facesAwayFromNearestEnemy(w)){
+      directDirectionNotice.until=gameNow+2800;
+    }
     if(landed){w.jumpState=0;if(!wasGround&&impact>1.4)playSFX('land');if(impact>6.25){const hp=w.hp;damage(w,(impact-6.25)*9.5);if(hp-w.hp>8)toast(`${w.name} · 떨어져서 체력 −${hp-w.hp}`,1800)}}
     if(w.onGround&&wasGround&&!knocked&&Math.abs(w.x-oldX)>.2&&gameNow-(w.stepSoundAt??-Infinity)>190){w.stepSoundAt=gameNow;playSFX('step')}
   }

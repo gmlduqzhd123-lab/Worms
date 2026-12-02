@@ -157,7 +157,10 @@ function syncBattleControls(aimGuide,canChoose){
       action==='ropein'||action==='ropeout'?move&&!!rope:move;
     setHUDFlag(control,'disabled',!enabled);
   }
-  for(const button of hud.aimButtons)setHUDFlag(button,'disabled',!aimGuide||(!!practice?.lesson&&button!==hud.preview));
+  for(const button of hud.aimButtons){
+    const nativePickerDuringCharge=button===hud.preset&&isDirectCpuBattle()&&charging;
+    setHUDFlag(button,'disabled',!aimGuide||nativePickerDuringCharge||(!!practice?.lesson&&button!==hud.preview));
+  }
   setHUDFlag(hud.flipAim,'hidden',!aimGuide||!isDirectCpuBattle()||charging);
   setHUDFlag(hud.flipAim,'disabled',!aimGuide||charging);
   setHUDFlag(hud.endTurn,'disabled',!canEndCurrentTurn());
@@ -476,7 +479,40 @@ function fitBattleView(){
   const minX=Math.min(...units.map(w=>w.x)),maxX=Math.max(...units.map(w=>w.x)),minY=Math.min(...units.map(w=>w.y)),maxY=Math.max(...units.map(w=>w.y));
   cameraZoom=Math.max(.02,Math.min(1,(right-left)/Math.max(1,maxX-minX+120),(lower-upper-(short?64:84))/Math.max(40,maxY-minY)));
   camera.x=(minX+maxX)/2-(left+right)/2/cameraZoom;camera.y=(minY+maxY)/2-(upper+lower+(short?44:64))/2/cameraZoom;
+  if(initialBattleView&&isDirectCpuBattle())fitOpeningBot(current(),{minX,maxX,minY,maxY},short);
   camera.targetX=camera.x;camera.targetY=camera.y;camera.manualUntil=0;
+}
+function fitOpeningBot(bot,bounds,short){
+  // Search only camera positions that keep every bot on the screen.
+  const field=canvas.getBoundingClientRect();
+  const selectors='#top .card,#fieldViews button,#battleHint,#utilityControls button,#aimControls,#aimStatus,'+
+    '#weaponDock,#mobile .pad,#sessionSaveNote,#sessionControls button,#battleOptions>summary,#helpAccess,#cameraControls';
+  const obstacles=[...document.querySelectorAll(selectors)].flatMap(el=>{
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height||getComputedStyle(el).visibility!=='visible')return [];
+    return [{left:r.left-field.left,right:r.right-field.left,top:r.top-field.top,bottom:r.bottom-field.top}];
+  });
+  const preferredX=screenX(bot.x)*cameraZoom,preferredY=screenY(bot.y)*cameraZoom;
+  const halfWidth=27,above=short?60:78,below=12,gap=4;
+  for(const factor of [1,.86,.72,.58,.46]){
+    const zoom=Math.max(.02,cameraZoom*factor);
+    const left=25+(bot.x-bounds.minX)*zoom,right=VW-25-(bounds.maxX-bot.x)*zoom;
+    const top=above+(bot.y-bounds.minY)*zoom,bottom=VH-below-(bounds.maxY-bot.y)*zoom;
+    if(left>right||top>bottom)continue;
+    const xs=[preferredX,left,right,...obstacles.flatMap(r=>[r.left-halfWidth-gap,r.right+halfWidth+gap])];
+    const ys=[preferredY,top,bottom,...obstacles.flatMap(r=>[r.top-below-gap,r.bottom+above+gap])];
+    let best=null,bestDistance=Infinity;
+    for(const x of new Set(xs.map(value=>clamp(value,left,right)))){
+      for(const y of new Set(ys.map(value=>clamp(value,top,bottom)))){
+        const distance=(x-preferredX)**2+(y-preferredY)**2;
+        if(distance>=bestDistance||obstacles.some(r=>x+halfWidth>r.left&&x-halfWidth<r.right&&y+below>r.top&&y-above<r.bottom))continue;
+        best={x,y};bestDistance=distance;
+      }
+    }
+    if(!best)continue;
+    cameraZoom=zoom;camera.x=bot.x-best.x/zoom;camera.y=bot.y-best.y/zoom;
+    return;
+  }
 }
 let soloFlightBounds=null;
 function measureSoloFlightBounds(){
@@ -550,7 +586,13 @@ function injuryFrame(){
 function updateCamera(dt){
   if(wormIntro)return;
   if(previewFit&&canShowAimGuide()){if(targetMode!=='homing')fitShotPreview(false,dt);return}
-  if(initialBattleView){if(!attackCommitted&&!projectiles.length&&!walkers.length&&!presentationPending()){fitBattleView();return}initialBattleView=false;cameraZoom=1;camera.manualUntil=0}
+  if(initialBattleView){
+    if(!attackCommitted&&!projectiles.length&&!walkers.length&&!presentationPending()){
+      if(!isDirectCpuBattle())fitBattleView();
+      return;
+    }
+    initialBattleView=false;cameraZoom=1;camera.manualUntil=0;
+  }
   if(gameNow<camera.manualUntil||overview)return;
   const blend=1-Math.pow(.002,dt);
   if(injuredWorms.length&&presentationPending()){
