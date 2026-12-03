@@ -36,7 +36,7 @@
 <script src="./ys-qr.js"></script>
 </head>
 <body>
-<div id="rotateNotice" hidden><div><span aria-hidden="true">↻</span><h2>기기를 가로로 돌려 주세요</h2><p>가로로 돌리면 게임을 시작하거나 이어할 수 있어요.</p><details id="portraitHelp"><summary>처음 하는 방법</summary><ol><li>시작 화면에서 <b>혼자 처음 해요</b>를 누르세요.</li><li>화살표로 움직이고 30°를 고르세요.</li><li><b>발사</b>를 누르고 있다가 떼세요.</li></ol></details></div></div>
+<div id="rotateNotice" hidden><div class="rotateKeys"><button type="button" class="homeChip install" data-ys-install>📲 설치</button><button type="button" class="homeChip" data-qr aria-label="QR 코드로 접속">📱 QR</button></div><div><span aria-hidden="true">↻</span><h2>기기를 가로로 돌려 주세요</h2><p>가로로 돌리면 게임을 시작하거나 이어할 수 있어요.</p><details id="portraitHelp"><summary>처음 하는 방법</summary><ol><li>시작 화면에서 <b>혼자 처음 해요</b>를 누르세요.</li><li>화살표로 움직이고 30°를 고르세요.</li><li><b>발사</b>를 누르고 있다가 떼세요.</li></ol></details></div></div>
 <canvas id="game" tabindex="-1" aria-label="게임 전장" inert></canvas>
 <div id="ui">
   <div id="battleHud" inert>
@@ -181,6 +181,7 @@
   </div>
   <div id="overlay">
     <div id="panel">
+      <div class="homeTop"><button type="button" class="homeChip install" data-ys-install>📲 <span class="homeWide">앱 </span>설치</button><button type="button" class="homeChip" data-qr aria-label="QR 코드로 접속">📱 QR</button></div>
       <div class="homeCrew" aria-hidden="true"><img src="./assets/images/bot-scout.png"><img src="./assets/images/bot-relay.png"><img src="./assets/images/bot-nova.png"></div><div class="brandLine">각도 학습 · 턴제 전략 게임</div>
       <h1>조준! 각도왕</h1>
       <div class="homePlay" aria-label="시작할 활동">
@@ -202,7 +203,7 @@
         <button type="button" class="btn ghost" id="homeShortBattleResume" hidden><span id="homeShortBattleLabel">짧은 대전 이어하기</span> <small id="homeShortBattleStage"></small></button>
         <button type="button" class="btn ghost" id="homeLastShortBattle" hidden>지난 짧은 대전</button>
       </div>
-      <div class="homeExtras"><button type="button" class="homeChip install" data-ys-install>앱 설치 안내</button><button type="button" class="homeChip" data-qr>수업용 QR·링크</button><button class="btn ghost" id="homeHistory">대전 기록</button><button class="btn ghost" id="homeCredits">제작 정보</button></div>
+      <div class="homeExtras"><button class="btn ghost" id="homeHistory">대전 기록</button><button class="btn ghost" id="homeCredits">제작 정보</button></div>
       <p id="storageStatus" class="storageNote" aria-live="polite">설정과 완료한 대전 기록은 이 브라우저에 저장돼요.</p>
       <section class="themePicker" aria-label="맵 테마 선택"><label for="mapTheme">맵 테마</label><select id="mapTheme"><option value="coast">햇살 해안</option><option value="ruins">폐허 도시</option><option value="canyon">사막 협곡</option><option value="fort">군사 해안</option><option value="meadow">초록 언덕</option><option value="snow">오로라 설원</option><option value="scrap">고철 야적장</option><option value="castle">용암 성채</option><option value="moon">달 기지</option><option value="sunset">노을 섬</option></select><div id="themePreview"><img id="themePreviewImage" alt="선택한 맵의 배경 미리보기" hidden><div class="themeCaption"><strong id="themeName"></strong><span id="themeDescription"></span></div></div><p class="themeRules">모든 테마에 동일한 중력·지형 파괴·수위 규칙이 적용됩니다.</p></section>
       <details id="advancedSettings"><summary>추가 설정 <span>팀 · 캐릭터 · 전투 규칙 · 음량</span></summary>
