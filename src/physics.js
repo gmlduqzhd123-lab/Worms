@@ -42,15 +42,19 @@ function wormStep(w,dt){
       directOpening.moved=true;
       if(initialBattleView&&!previewFit&&!overview){
         initialBattleView=false;
-        cameraZoom=Math.max(.72,cameraZoom);camera.manualUntil=0;focusOn(w.x,w.y,true);
+        cameraZoom=Math.max(.72,cameraZoom);camera.manualUntil=0;
+        updateHUD();focusActiveBot(w,true);
       }
-    }
-    if(can&&!knocked&&directDirectionNotice&&!directDirectionNotice.until&&(w.x-oldX)*facing>.2&&
-      (keys.a||keys.d||keys.ArrowLeft||keys.ArrowRight)&&facesAwayFromNearestEnemy(w)){
-      directDirectionNotice.until=gameNow+2800;
     }
     if(landed){w.jumpState=0;if(!wasGround&&impact>1.4)playSFX('land');if(impact>6.25){const hp=w.hp;damage(w,(impact-6.25)*9.5);if(hp-w.hp>8)toast(`${w.name} · 떨어져서 체력 −${hp-w.hp}`,1800)}}
     if(w.onGround&&wasGround&&!knocked&&Math.abs(w.x-oldX)>.2&&gameNow-(w.stepSoundAt??-Infinity)>190){w.stepSoundAt=gameNow;playSFX('step')}
+  }
+  if(w===cw&&directDirectionNotice){
+    const walking=can&&w.knockTime===0&&!rope&&!jetpack&&(keys.a||keys.d||keys.ArrowLeft||keys.ArrowRight);
+    const away=(walking||directDirectionNotice.until>gameNow)&&facesAwayFromNearestEnemy(w);
+    if(walking&&away&&!directDirectionNotice.held)directDirectionNotice.until=gameNow+2800;
+    if(!away)directDirectionNotice.until=0;
+    directDirectionNotice.held=!!(walking&&away);
   }
   for(const c of crates)if(!c.taken&&dist(w.x,w.y,c.x,c.y)<19)pickup(w,c);
   if(w.y>waterY-2){killWater(w);if(w===cw&&!turnLocked)nextTurn(700)}w.hurt=Math.max(0,w.hurt-dt*2)

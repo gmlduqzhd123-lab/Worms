@@ -28,7 +28,7 @@ const CPU_PLAYER_TURN_SECONDS=60,CPU_TURN_SECONDS=5;
 let activeTeam=0,activeIdx=[0,0],turnSec=45,turnLeft=45,turnStart=0,turnLocked=false,turnNo=0,sdAt=20,sudden=false;
 let selected='bazooka',aim=-45,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
 let playerWeapon='bazooka',directOpening=null,directAimDetailed=false,directShot=null,lastDirectShot=null,directTurnNotice=null;
-let directDirectionNotice=null;
+let directDirectionNotice=null,lastDirectTimeoutTurn=0;
 let targetMode=null,targetPoint=null,shotgunRemain=0,rope=null,jetpack=false,jetFuel=0;
 let projectiles=[],particles=[],explosions=[],damageLabels=[],mines=[],crates=[],girders=[],clouds=[],walkers=[];
 let worldTime=0,last=performance.now(),cameraShake=0,crateRate=.58,initialMineCount=10;
@@ -68,7 +68,7 @@ function resolveCombat(){
   if(isCPU()){nextTurn(0);return}
   if(settledSince===null)settledSince=gameNow;
   if(gameNow-settledSince>=250){
-    if(directShot?.landing&&!directShot.result)directShot.result=describeDirectShot(directShot);
+    if(finalDirectLanding(directShot)&&!directShot.result)directShot.result=describeDirectShot(directShot);
     turnLocked=false;attackCommitted=false;retreatUntil=gameNow+retreatDuration*1000;
   }
 }

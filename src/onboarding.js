@@ -206,46 +206,85 @@ function directLandingText(landing,brief=false){
 function describeDirectShot(shot){
   const ownDamage=Math.max(0,shot.ownHP-teamHP(0));
   const enemyDamage=Math.max(0,shot.enemyHP-teamHP(1));
-  return shot.angle+'° · 힘 '+shot.power+'% · '+directLandingText(shot.landing)+
+  let result;
+  if(shot.type==='airstrike'){
+    const counts={terrain:0,worm:0,water:0,bounds:0,fuse:0};
+    for(const landing of shot.landings)counts[landing.event]++;
+    const outcomes={terrain:'땅',worm:'봇 명중',water:'물',bounds:'전장 밖',fuse:'공중 폭발'};
+    const details=Object.entries(outcomes).flatMap(([event,label])=>counts[event]?[label+' '+counts[event]+'발']:[]);
+    result=[weaponNames.airstrike,shot.landings.length+'발',...details].join(' · ');
+  }else result=shot.angle+'° · 힘 '+shot.power+'% · '+directLandingText(shot.landing);
+  return result+
     (ownDamage?' · 내 팀 체력 −'+ownDamage:'')+(enemyDamage?' · 상대 체력 −'+enemyDamage:'');
 }
-function renderDirectShotMap({origin,landing,face}){
+function directShotNextTip(shot){
+  if(shot.type==='airstrike')return '포탄이 떨어진 범위를 보고 다음 목표를 골라요.';
+  const {landing}=shot;
+  switch(landing.event){
+    case 'bounds':return '점선 끝을 전장 안에 맞춰 봐요.';
+    case 'terrain':return '언덕을 넘기려면 각도를 높여 봐요.';
+    case 'water':return '점선 끝이 땅에 닿도록 힘을 바꿔 봐요.';
+    case 'worm':return landing.hitTeam===0?'점선 끝을 아군에서 멀리 옮겨요.':'새 봇 자리에서도 상대 봇 가까이 조준해요.';
+    case 'fuse':return '터질 곳을 보면서 발사 힘을 맞춰 봐요.';
+    default:return '새 봇 자리에서 점선 끝을 다시 확인해요.';
+  }
+}
+function renderDirectShotMap(shot){
+  const airstrike=shot.type==='airstrike',start=airstrike?shot.target:shot.origin;
+  const landings=airstrike?shot.landings:[shot.landing];
+  const points=[start,...landings],xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
   const map=document.getElementById('lastDirectShotMap');
   const pen=map.getContext('2d'),{width,height}=map;
-  const scale=Math.min((width-64)/Math.max(80,Math.abs(landing.x-origin.x)),
-    (height-44)/Math.max(48,Math.abs(landing.y-origin.y)));
-  const offsetX=width/2-(origin.x+landing.x)/2*scale;
-  const offsetY=height/2-(origin.y+landing.y)/2*scale;
+  const scale=Math.min((width-64)/Math.max(80,right-left),(height-44)/Math.max(48,bottom-top));
+  const offsetX=width/2-(left+right)/2*scale;
+  const offsetY=height/2-(top+bottom)/2*scale;
   const water=clamp(offsetY+waterY*scale,0,height);
   pen.fillStyle='#234961';pen.fillRect(0,0,width,height);
   pen.fillStyle='#16516c';pen.fillRect(0,water,width,height-water);
   pen.save();pen.translate(offsetX,offsetY);pen.scale(scale,scale);pen.drawImage(terrain,0,0);pen.restore();
 
-  const startX=offsetX+origin.x*scale,startY=offsetY+origin.y*scale;
-  const tip=startX+face*18;
-  pen.strokeStyle='#ffad9c';pen.lineWidth=2;pen.beginPath();
-  pen.moveTo(startX,startY);pen.lineTo(tip,startY);
-  pen.lineTo(tip-face*5,startY-4);pen.moveTo(tip,startY);pen.lineTo(tip-face*5,startY+4);pen.stroke();
-  pen.fillStyle='#ffad9c';pen.beginPath();pen.arc(startX,startY,5,0,Math.PI*2);pen.fill();
-
-  const endX=offsetX+landing.x*scale,endY=offsetY+landing.y*scale;
-  const outside=landing.event==='bounds';
-  pen.strokeStyle='#ffe49b';pen.lineWidth=2.5;pen.beginPath();
-  if(outside){
-    pen.moveTo(endX-6,endY-6);pen.lineTo(endX+6,endY+6);
-    pen.moveTo(endX+6,endY-6);pen.lineTo(endX-6,endY+6);
+  const startX=offsetX+start.x*scale,startY=offsetY+start.y*scale;
+  if(airstrike){
+    pen.fillStyle='#85edc8';pen.fillRect(startX-5,startY-5,10,10);
   }else{
-    pen.moveTo(endX,endY-8);pen.lineTo(endX+8,endY);
-    pen.lineTo(endX,endY+8);pen.lineTo(endX-8,endY);pen.closePath();
+    const tip=startX+shot.face*18;
+    pen.strokeStyle='#ffad9c';pen.lineWidth=2;pen.beginPath();
+    pen.moveTo(startX,startY);pen.lineTo(tip,startY);
+    pen.lineTo(tip-shot.face*5,startY-4);pen.moveTo(tip,startY);pen.lineTo(tip-shot.face*5,startY+4);pen.stroke();
+    pen.fillStyle='#ffad9c';pen.beginPath();pen.arc(startX,startY,5,0,Math.PI*2);pen.fill();
   }
-  pen.stroke();
+
+  pen.strokeStyle='#ffe49b';pen.lineWidth=2.5;
+  for(const landing of landings){
+    const x=offsetX+landing.x*scale,y=offsetY+landing.y*scale;
+    pen.beginPath();
+    if(landing.event==='bounds'){
+      pen.moveTo(x-6,y-6);pen.lineTo(x+6,y+6);
+      pen.moveTo(x+6,y-6);pen.lineTo(x-6,y+6);
+    }else{
+      const size=airstrike?6:8;
+      pen.moveTo(x,y-size);pen.lineTo(x+size,y);
+      pen.lineTo(x,y+size);pen.lineTo(x-size,y);pen.closePath();
+    }
+    pen.stroke();
+  }
+  const startLabel=document.getElementById('lastDirectShotStart');
+  setHUDText(startLabel,airstrike?'고른 목표':'출발점');
+  startLabel.classList.toggle('launchMark',!airstrike);
+  startLabel.classList.toggle('targetMark',airstrike);
+  const landing=shot.landing,outside=landing?.event==='bounds';
   const endLabel=document.getElementById('lastDirectShotEnd');
-  setHUDText(endLabel,outside?'도착점 · 전장 밖':landing.event==='water'?'도착점 · 물':'도착점');
+  setHUDText(endLabel,airstrike?'실제 도착점':outside?'도착점 · 전장 밖':landing.event==='water'?'도착점 · 물':'도착점');
   endLabel.classList.toggle('boundaryMark',outside);
-  const direction=face<0?'왼쪽 발사':'오른쪽 발사';
-  setHUDText(document.getElementById('lastDirectShotDirection'),direction);
-  setHUDText(document.getElementById('lastDirectShotDistance'),'가로 거리 '+cells(Math.abs(landing.x-origin.x)/10));
-  setHUDAttribute(map,'aria-label','지난 발의 출발점과 도착점 · '+direction+' · '+directLandingText(landing));
+  const direction=document.getElementById('lastDirectShotDirection'),distance=document.getElementById('lastDirectShotDistance');
+  const facingText=shot.face<0?'왼쪽 발사':'오른쪽 발사';
+  setHUDFlag(direction,'hidden',airstrike);
+  setHUDFlag(distance,'hidden',airstrike);
+  setHUDText(direction,airstrike?'':facingText);
+  setHUDText(distance,airstrike?'':'가로 거리 '+cells(Math.abs(landing.x-start.x)/10));
+  setHUDAttribute(map,'aria-label',airstrike?'별똥지원에서 고른 목표와 포탄 '+landings.length+'발의 실제 도착점':
+    '지난 발의 출발점과 도착점 · '+facingText+' · '+directLandingText(landing));
 }
 function directWeaponHint(){
   switch(fireActionLabel()){
@@ -263,11 +302,15 @@ function facesAwayFromNearestEnemy(bot){
   return !!enemy&&(enemy.x-bot.x)*facing<0;
 }
 function directFacingText(){return (facing<0?'왼쪽':'오른쪽')+'을 향해요.'}
+function directDirectionPromptActive(){
+  return directDirectionNotice?.until>gameNow&&!charging&&canShowAimGuide()&&facesAwayFromNearestEnemy(current());
+}
 function directBattleHint(phase,trace=null){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
-  const shot=directShot,landing=shot?.landing;
+  const shot=directShot,landing=finalDirectLanding(shot);
   const playerAiming=!isCPU()&&phase.id==='aim';
   const finishingSoon=turnLeft<=DIRECT_RELEASE_WARNING_SECONDS;
+  const notice=directTurnNotice?.until>gameNow?directTurnNotice.text:'';
   if(landing&&playerAiming&&shotgunRemain===1&&!overview){
     const result=describeDirectShot(shot).replace(/\.$/,'');
     return (finishingSoon?'곧 차례가 끝나요. ':'')+'첫 발 · '+result+' · 두 번째 발을 눌러요.';
@@ -275,14 +318,16 @@ function directBattleHint(phase,trace=null){
   if(landing&&(!playerAiming||!overview)&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
     return shot.result??describeDirectShot(shot);
   }
-  if(overview&&playerAiming)return (finishingSoon?'곧 차례가 끝나요. ':'전체 보기 · ')+'내 봇으로 돌아가 조준해요.';
+  if(overview&&playerAiming)return finishingSoon?'곧 차례가 끝나요. 내 봇으로 돌아가 조준해요.':
+    '차례 시간은 계속 줄어요. 내 봇으로 돌아가면 움직일 수 있어요.';
   if(!isCPU()&&phase.id==='charge'){
-    const waitForCharge=directOpening&&!turnUsedWeapon&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS;
+    const waitForCharge=isFirstDirectShot()&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS;
     const pointerCharge=hasHeldFirePointer();
-    let guide='점선이 원하는 곳을 가리킬 때 떼어요';
+    const atMax=Math.round(shotPower()*100)===100;
+    let guide=atMax?'최대 힘이에요. 떼면 발사돼요':'점선이 원하는 곳을 가리킬 때 떼어요';
     if(trace){
       const x=screenX(trace.end.x)*cameraZoom,y=screenY(trace.end.y)*cameraZoom;
-      if(trace.end.event==='bounds')guide='전장 밖으로 나갈 수 있어요';
+      if(trace.end.event==='bounds')guide=(atMax?'최대 힘이에요. ':'')+'전장 밖으로 나갈 수 있어요';
       else if(!previewFit&&(x<0||x>VW||y<0||y>VH))guide=pointerCharge&&isMobileDevice()
         ?'도착점이 화면 밖이에요. 다른 손가락으로 날아갈 길 보기를 눌러요'
         :'도착점이 화면 밖이에요. 날아갈 길 보기를 눌러요';
@@ -295,17 +340,20 @@ function directBattleHint(phase,trace=null){
     if(aimPresetNeedsConfirm())return finishingSoon?'Enter로 조준을 끝내요. 시간이 얼마 남지 않았어요.':'각도를 고른 뒤 Enter로 조준을 끝내요.';
     if(targetMode)return finishingSoon?'곧 차례가 끝나요. 목표를 골라요.':'';
     const instruction=directWeaponHint();
-    if(instruction)return (finishingSoon?'곧 차례가 끝나요. ':'')+instruction;
-    if(finishingSoon)return '곧 차례가 끝나요. 시간 안에 눌렀다 떼어요.';
-    if(directDirectionNotice?.until>gameNow&&canShowAimGuide()&&facesAwayFromNearestEnemy(current())){
+    if(finishingSoon)return '곧 차례가 끝나요. '+(instruction||'시간 안에 눌렀다 떼어요.');
+    if(directDirectionPromptActive()){
       return directFacingText()+' 방향 바꾸기로 돌 수 있어요.';
     }
+    if(lastDirectTimeoutTurn>0&&lastDirectTimeoutTurn===turnNo-2&&gameNow-turnStart<7000){
+      const recovery='지난 차례엔 시간이 끝나 못 쐈어요. '+(instruction||'각도를 골라 한 발 쏴 봐요.');
+      return notice?notice+' · '+recovery:recovery;
+    }
+    if(instruction)return instruction;
   }
-  const notice=directTurnNotice?.until>gameNow?directTurnNotice.text:'';
   if(playerAiming&&lastDirectShot&&gameNow-turnStart<4500){
     const last=lastDirectShot;
-    const summary='지난 발 '+last.angle+'° · 힘 '+last.power+'% · '+directLandingText(last.landing,true)+
-      ' / 새 봇 시작 각도 '+last.startAngle+'°';
+    const summary=last.type==='airstrike'?'지난 공격 · '+weaponNames.airstrike+' · '+last.landings.length+'발':
+      '지난 발 '+last.angle+'° · 힘 '+last.power+'% · '+directLandingText(last.landing,true)+' · '+directShotNextTip(last);
     return notice?notice+' · '+summary:summary;
   }
   if(notice)return notice;
@@ -347,7 +395,9 @@ function updateBattleHint(phase){
     self?(ally?'내 봇과 아군이 폭발에 맞을 수 있어요.':'내 봇도 폭발에 맞을 수 있어요.'):
     ally?'터지는 범위 안에 아군이 있어요.':'';
   const message=warning?(base?base.replace(/\.$/,'')+' · ':'')+warning:base;
-  setHUDFlag(battleHint,'hidden',!message);
+  const hidden=!message;
+  if(battleHint.hidden!==hidden||(message&&battleHint.textContent!==message))measuredBattleHud=null;
+  setHUDFlag(battleHint,'hidden',hidden);
   if(message)setHUDText(battleHint,message);
 }
 

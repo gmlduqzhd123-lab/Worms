@@ -28,10 +28,7 @@ function trajectoryLabelPosition(x,y,width,minY=93,maxY=VH-149){
     return{left:px-half,right:px+half,top:py+offset-77,bottom:direct?py+12:py+offset-38};
   });
   const guide=direct?aimGuideState():null;
-  if(direct&&charging){
-    const {left,right,top,bottom}=ui.powerBox.getBoundingClientRect();
-    blocked.push({left,right,top,bottom});
-  }
+  if(direct)blocked.push(...battleHudLayout().rects);
   if(guide){
     const size=guide.radius+42;
     blocked.push({left:guide.x-(guide.facing<0?size:26),right:guide.x+(guide.facing>0?size:26),
@@ -43,7 +40,9 @@ function trajectoryLabelPosition(x,y,width,minY=93,maxY=VH-149){
     const cx=clamp(x+dx,12+width/2,VW-12-width/2),cy=clamp(y+dy,minY,Math.max(minY,maxY));
     if(!blocked.some(b=>cx-width/2<b.right&&cx+width/2>b.left&&cy-11<b.bottom&&cy+11>b.top))return{x:cx,y:cy};
   }
-  return null;
+  if(!direct)return null;
+  return findClearHudPoint(x,y,{left:12+width/2,right:VW-12-width/2,top:minY,bottom:Math.max(minY,maxY)},
+    {halfWidth:width/2,above:11,below:11},blocked);
 }
 function drawTrajectory(){
   if(['move','angle'].includes(practice?.firstStep))return;
@@ -70,8 +69,9 @@ function drawTrajectory(){
   const rawX=screenX(trace.end.x)*cameraZoom,rawY=screenY(trace.end.y)*cameraZoom;
   const area=previewFit&&hud.root.classList.contains('soloFlightView')?soloFlightBounds:null;
   const top=area?.top??86,bottom=area?.bottom??Math.max(87,VH-136);
-  const x=clamp(rawX,18,VW-18),y=clamp(rawY,top,bottom);
-  const outside=x!==rawX||y!==rawY;
+  const direct=isDirectCpuBattle(),offscreen=rawX<0||rawX>VW||rawY<0||rawY>VH;
+  const x=direct&&!offscreen?rawX:clamp(rawX,18,VW-18),y=direct&&!offscreen?rawY:clamp(rawY,top,bottom);
+  const outside=direct?offscreen:x!==rawX||y!==rawY;
   ctx.scale(1/cameraZoom,1/cameraZoom);ctx.lineWidth=2;
   ctx.save();ctx.translate(x,y);
   if(outside){
@@ -88,7 +88,8 @@ function drawTrajectory(){
   const label={water:'물에 닿을 곳',bounds:'전장 밖',range:'가장 먼 곳',anchor:'줄이 걸릴 곳',worm:'맞을 곳',fuse:'터질 곳',terrain:'떨어질 곳',limit:'예상 경로 끝'}[trace.end.event]||'도착할 곳';
   const contact=isDirectCpuBattle()&&trace.hitTeam===0?'아군에 닿을 곳':
     trace.blast?.self?(trace.blast.ally?'내 팀 폭발 위험':'내 봇 폭발 위험'):trace.blast?.ally?'아군 폭발 위험':label;
-  const text=(outside?'화면 밖 · ':'')+contact,width=Math.min(VW-24,ctx.measureText(text).width+18);
+  const text=(outside&&(!direct||trace.end.event!=='bounds')?'화면 밖 · ':'')+contact;
+  const width=Math.min(VW-24,ctx.measureText(text).width+18);
   const position=trajectoryLabelPosition(x,y,width,area?top+10:93,area?bottom-10:VH-149);
   if(position){
     ctx.fillStyle='#102a3bed';ctx.beginPath();ctx.roundRect(position.x-width/2,position.y-11,width,22,6);ctx.fill();

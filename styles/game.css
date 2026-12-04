@@ -199,6 +199,7 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
 }
 #aimStatus:has(#flipAim:not([hidden])) #aimReadout{position:static;transform:none}
 #aimStatus #flipAim{min-height:34px;padding-inline:7px;white-space:nowrap}
+#aimStatus #flipAim.directionCue{border-color:#ffe49b;background:#ffe49b;color:#122a3a}
 #ui.directBattle #angleControls select{width:80px}
 #fineAngles{display:flex;align-items:center;gap:inherit}
 #ui.directBattle #previewFitBtn{max-width:90px;white-space:normal;word-break:keep-all}
@@ -213,8 +214,17 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
 }
 @media(max-width:540px){
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #angleControls{
-    left:55%;bottom:calc(116px + var(--safe-bottom));
+    left:calc(max(8px,var(--safe-left)) + 148px);right:calc(max(8px,var(--safe-right)) + 76px);
+    bottom:calc(76px + var(--safe-bottom));transform:none;flex-wrap:wrap;justify-content:center;
   }
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #angleControls .toolBtn{
+    min-width:32px;height:auto;min-height:36px;padding-inline:4px;font-size:10px;line-height:1.2;
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #simpleAngles .toolBtn{white-space:nowrap}
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #angleControls select{width:62px}
+}
+@media(max-width:540px) and (max-height:320px){
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #angleControls{bottom:calc(66px + var(--safe-bottom))}
 }
 @media(max-width:680px){
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #mobile :is([data-act="aimup"],[data-act="aimdown"]){display:none}
@@ -242,6 +252,9 @@ html[data-mobile="false"] #ui:not(.practicing) #mobile [data-act="fire"]{
 }
 @media(max-width:690px){
   html[data-mobile="false"] #ui:not(.practicing) #mobile{top:161px;left:12px}
+}
+@media(min-width:691px) and (max-width:900px){
+  html[data-mobile="false"] #ui.directBattle #mobile{top:161px;left:12px}
 }
 #weaponQuickInfo,#weaponPickerBtn{display:none}
 #weaponDialog .dialogHead{position:sticky;top:0;z-index:1;background:#142f43;padding-block:4px}
@@ -524,7 +537,8 @@ html[data-mobile="false"] #helpAccess{top:74px}
 #lastDirectShotDialog h2{margin:0;font-size:22px}
 #lastDirectShotDialog p{margin:7px 0;line-height:1.4}
 #lastDirectShotDialog .dialogActions{margin-top:8px}
-#lastDirectShotMap{height:clamp(62px,28dvh,112px)}
+#lastDirectShotMap{height:clamp(62px,24dvh,112px)}
+#lastDirectShotAdvice{color:#ffe49b;font-size:13px;font-weight:750}
 .shortBattleLegend{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px 10px;margin-top:3px;
   color:#e7f2f5;font-size:11px;font-weight:750}
 .shortBattleLegend span::before{content:'';display:inline-block;width:8px;height:8px;margin-right:5px}
@@ -695,6 +709,10 @@ html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{dis
   html[data-mobile="true"][data-portrait="false"] #fieldViews{
     top:calc(94px + var(--safe-top));gap:3px}
   html[data-mobile="true"][data-portrait="false"] #battleHint{top:calc(140px + var(--safe-top))}
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #endTurnBtn{
+    position:fixed;top:calc(var(--app-top,0px) + 50px + var(--safe-top));
+    left:calc(var(--app-left,0px) + max(8px,var(--safe-left)));
+  }
   html[data-mobile="true"][data-portrait="false"] #weaponDock{gap:3px;width:min(100%,470px)}
   html[data-mobile="true"][data-portrait="false"] #weaponDock .weapon{min-width:44px;flex:0 0 44px}
   html[data-mobile="true"][data-portrait="false"] #weaponQuickInfo{padding-inline:3px;font-size:9px}

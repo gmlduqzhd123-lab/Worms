@@ -88,7 +88,7 @@ async function verifyDirectShotFeedback(page){
  assert.equal(result.shortPressBlocked,true);
  assert.equal(result.forecast,0);
  assert.match(result.resultText,/아군에 맞았어요 · 내 팀 체력 −\d+/);
- assert.match(result.next,/지난 발 0° · 힘 12% · 아군 피격 \/ 새 봇 시작 각도 45°/);
+ assert.match(result.next,/지난 발 0° · 힘 12% · 아군 피격 · 점선 끝을 아군에서 멀리 옮겨요/);
  assert.match(result.recorded,/0° · 힘 12% · 아군에 맞았어요 · 내 팀 체력 −\d+/);
  assert.equal(result.recorded,result.resultBeforeRetreat);
  assert.equal(result.quickAngles,true);
@@ -96,6 +96,43 @@ async function verifyDirectShotFeedback(page){
  assert.ok(result.launchMarker&&result.landingMarker);
  assert.equal(result.distanceText,`가로 거리 ${(Math.round(result.horizontalDistance)/10).toFixed(1)}칸`);
  pass('The shot preview identifies a friendly hit, and the next player turn recalls the actual result');
+}
+async function verifyAirstrikeReport(page){
+ await fixture(page);
+ const result=await page.evaluate(()=>{
+   mode='cpu';turnUsedWeapon=false;directShot=null;
+   const previous={angle:30,power:38};lastDirectShot=previous;
+   selectWeapon('airstrike');fireStart();
+   for(const [x,y] of [[-30,250],[WW,250],[500,-1],[500,WH],[NaN,250]])useTarget(x,y);
+   const rejected={ammo:teams[0].ammo.airstrike,targetMode,used:turnUsedWeapon,emissions:pendingEmissions,report:directShot};
+   const warning=document.getElementById('targetPrompt').textContent;
+   useTarget(1200,475);
+   const step=()=>{gameNow+=FIXED_DT*1000;update(FIXED_DT,gameNow)};
+   for(let i=0;i<900&&!isCPU();i++)step();
+   cancelCombat(aiTimer);nextTurn(0);step();
+   const record=lastDirectShot;
+   const map=document.getElementById('lastDirectShotMap');
+   document.getElementById('lastDirectShotBtn').click();
+   const dialog=document.getElementById('lastDirectShotDialog');
+   const dialogResult={title:document.getElementById('lastDirectShotTitle').textContent,
+     angle:document.getElementById('lastDirectShotAngle').hidden,distance:document.getElementById('lastDirectShotDistance').hidden};
+   dialog.close();
+   return {rejected,warning,ammo:teams[0].ammo.airstrike,replaced:record!==previous,record,dialogResult,
+     label:map.getAttribute('aria-label')};
+ });
+ assert.deepEqual(result.rejected,{ammo:1,targetMode:'airstrike',used:false,emissions:0,report:null});
+ assert.match(result.warning,/전장 안.*다시 골라요/);
+ pass('An out-of-world airstrike target keeps the charge and the active targeting state');
+ assert.equal(result.ammo,0);
+ assert.equal(result.replaced,true);
+ assert.equal(result.record.type,'airstrike');
+ assert.deepEqual(result.record.target,{x:1200,y:475});
+ assert.equal(result.record.landings.length,7);
+ assert.ok(result.record.landings.every(landing=>landing.event==='terrain'));
+ assert.match(result.record.result,/별똥지원 · 7발 · 땅 7발/);
+ assert.deepEqual(result.dialogResult,{title:'지난 공격',angle:true,distance:true});
+ assert.match(result.label,/포탄 7발의 실제 도착점/);
+ pass('An airstrike replaces the previous shot and maps the selected target and all seven landings');
 }
 async function verifyBlastForecast(page){
  await fixture(page);
@@ -140,6 +177,7 @@ async function verifyBlastForecast(page){
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.waitForFunction(()=>artReady);
  await verifyCpuTurns(page);
  await verifyDirectShotFeedback(page);
+ await verifyAirstrikeReport(page);
  await verifyBlastForecast(page);
  const rejectCases=[['owner',300,491],['enemy',600,491],['terrain',900,520],['terrain at edge',950,495],['left bounds',20,300],['right bounds',2590,300],['water',900,770],['top bounds',900,20],['NaN',NaN,300],['Infinity',Infinity,300]];
  for(const[name,x,y]of rejectCases){await fixture(page);const result=await page.evaluate(({x,y})=>{selected='girder';fireStart();const ammo=teams[0].ammo.girder;useTarget(x,y);return{count:girders.length,ammo:teams[0].ammo.girder===ammo,target:targetMode,locked:turnLocked,blocked:bodyBlocked(current(),current().x,current().y)}},{x,y});assert.deepEqual(result,{count:0,ammo:true,target:'girder',locked:false,blocked:false});pass('Reject '+name+' placement without ammo loss, trapped units or ending targeting')}

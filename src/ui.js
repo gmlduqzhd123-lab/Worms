@@ -20,7 +20,7 @@ function battlePhase(){
     const text=beginnerBattle?(isCPU()?'결과를 기다려요':'곧 컴퓨터 차례예요'):'안전한 곳으로 후퇴';
     return {id:'retreat',text,timer:((retreatUntil-gameNow)/1000).toFixed(1)};
   }
-  if(charging)return {id:'charge',text:'발사력 '+Math.round(clamp((gameNow-chargeAt)/1600,.12,1)*100)+'%',timer:String(Math.max(0,Math.ceil(turnLeft)))};
+  if(charging)return {id:'charge',text:'발사력 '+Math.round(shotPower()*100)+'%',timer:String(Math.max(0,Math.ceil(turnLeft)))};
   return {id:'aim',text:isCPU()?(cpuStatus||'조준하는 중'):'이동 · 무기 선택 · 조준',timer:String(Math.max(0,Math.ceil(turnLeft)))};
 }
 const weaponGroups=[
@@ -81,6 +81,7 @@ const hud={
   preset:document.getElementById('aimPreset'),custom:document.getElementById('aimCurrent'),
   angle:document.getElementById('aimReadout'),fireText:document.getElementById('fireButtonText'),
   fireButton:document.querySelector('[data-act="fire"]'),returnToAim:document.getElementById('returnToAim'),
+  overviewBtn:document.getElementById('overviewBtn'),followBtn:document.getElementById('followBtn'),
   lastDirectShotBtn:document.getElementById('lastDirectShotBtn'),
   aimDetails:document.getElementById('aimDetailsBtn'),fineAngles:document.getElementById('fineAngles'),
   flipAim:document.getElementById('flipAim'),
@@ -146,7 +147,9 @@ function sessionSaveText(detail=false){
 }
 function syncBattleControls(aimGuide,canChoose){
   const move=canMoveCurrent(),fire=canFireCurrent();
-  const viewing=isDirectCpuBattle()&&overview&&canAimCurrent();
+  const viewing=isDirectOverview();
+  setHUDFlag(hud.overviewBtn,'hidden',viewing);
+  setHUDFlag(hud.followBtn,'hidden',viewing);
   setHUDFlag(hud.returnToAim,'hidden',!viewing);
   setHUDFlag(hud.fireButton,'hidden',viewing);
   for(const control of hud.controls){
@@ -163,6 +166,7 @@ function syncBattleControls(aimGuide,canChoose){
   }
   setHUDFlag(hud.flipAim,'hidden',!aimGuide||!isDirectCpuBattle()||charging);
   setHUDFlag(hud.flipAim,'disabled',!aimGuide||charging);
+  hud.flipAim.classList.toggle('directionCue',directDirectionPromptActive());
   setHUDFlag(hud.endTurn,'disabled',!canEndCurrentTurn());
   setHUDFlag(weaponPicker,'disabled',!canChoose&&!weaponDialog.open);
 }
@@ -258,16 +262,17 @@ function updateHUD(){
   const remindShot=pairedLessonBattle&&!pairTurnFired&&!turnEnding&&aimPhase&&turnLeft<=10&&turnLeft>0;
   setHUDFlag(document.getElementById('pairShotReminder'),'hidden',!remindShot);
   const aimGuide=canShowAimGuide(),canChoose=canSelectWeapon();
-  const hasLastShot=direct&&!!lastDirectShot&&!isCPU();
+  const hasLastShot=direct&&!!lastDirectShot&&!isCPU()&&!overview;
   setHUDFlag(hud.lastDirectShotBtn,'hidden',!hasLastShot);
   setHUDFlag(hud.lastDirectShotBtn,'disabled',!hasLastShot||!canAimCurrent()||charging||overview||!!targetMode);
+  if(hasLastShot)setHUDText(hud.lastDirectShotBtn,lastDirectShot.type==='airstrike'?'지난 공격 보기':'지난 발 보기');
   if(hud.root.classList.contains('aiming')!==aimGuide)hud.root.classList.toggle('aiming',aimGuide);
   const playerTurn=!practice&&canPlayerAct();
   if(hud.root.classList.contains('playerTurn')!==playerTurn)hud.root.classList.toggle('playerTurn',playerTurn);
   if(hud.root.classList.contains('openingView')!==initialBattleView)hud.root.classList.toggle('openingView',initialBattleView);
   setHUDAttribute(hud.preview,'aria-pressed',String(previewFit));
   setHUDText(hud.preview,isDirectCpuBattle()&&previewFit?'내 봇 화면으로 돌아가기':'날아갈 길 보기');
-  setHUDAttribute(document.getElementById('overviewBtn'),'aria-pressed',String(overview));
+  setHUDAttribute(hud.overviewBtn,'aria-pressed',String(overview));
   const angle=Math.round(-aim),preset=[0,30,45,60,90].includes(angle)?String(angle):'custom';
   const directAim=direct&&aimGuide;
   if(hud.root.classList.contains('directBattle')!==direct)hud.root.classList.toggle('directBattle',direct);
@@ -317,7 +322,8 @@ function updateHUD(){
     setHUDText(hud.coach,coach);
   }else if(guidePracticePower)setHUDText(hud.coach,charging?'힘이 오르면 떼기':'누르고 힘 모으기');
   else if(charging)setHUDText(hud.coach,direct&&turnLeft<=DIRECT_RELEASE_WARNING_SECONDS?'시간 안에 떼기':
-    directCoach&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS?'조금 더 누르기':'원하는 곳이면 떼기');
+    directCoach&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS?'조금 더 누르기':
+      directCoach&&percent===100?'최대 힘 · 떼면 발사':'원하는 곳이면 떼기');
   else setHUDText(hud.coach,directCoach?'꾹 눌러 힘 모으기':'누르고 있다가 떼기');
   updateBattleHint(phase);
   const exit=directShot?.landing;
@@ -471,6 +477,60 @@ function focusOn(x,y,instant=false){
   camera.targetX=clamp(x-cw*.5,minX,Math.max(minX,WW-cw));camera.targetY=clamp(y-ch*framing,minY,Math.max(minY,WH-ch));
   if(instant){camera.x=camera.targetX;camera.y=camera.targetY}
 }
+const botHudFootprint={halfWidth:29,above:79,below:15};
+const previewEndFootprint={halfWidth:14,above:14,below:14};
+let measuredBattleHud=null;
+function battleHudLayout(refresh=false){
+  const now=performance.now();
+  if(!refresh&&measuredBattleHud?.width===VW&&measuredBattleHud.height===VH&&now-measuredBattleHud.at<100){
+    return measuredBattleHud;
+  }
+  const field=canvas.getBoundingClientRect();
+  const selectors='#top .card,#fieldViews button,#battleHint,#targetTip,#utilityControls button,#aimControls,#aimStatus,#aimReadout,'+
+    '#weaponDock,#mobile .pad,#sessionSaveNote,#sessionControls button,#battleOptions>summary,#helpAccess,#audioControls,#cameraControls,'+
+    '#powerBox.show,#toast.show,#minimapWrap';
+  const rects=[...document.querySelectorAll(selectors)].flatMap(el=>{
+    const r=el.getBoundingClientRect(),style=getComputedStyle(el);
+    if(!r.width||!r.height||el.closest('details:not([open])')||style.visibility!=='visible'||style.opacity==='0')return [];
+    return [{left:r.left-field.left,right:r.right-field.left,top:r.top-field.top,bottom:r.bottom-field.top}];
+  });
+  measuredBattleHud={width:VW,height:VH,at:now,rects,botPoint:undefined};
+  return measuredBattleHud;
+}
+function hudPointClear(x,y,{halfWidth,above,below},rects){
+  return !rects.some(r=>x+halfWidth>r.left&&x-halfWidth<r.right&&y+below>r.top&&y-above<r.bottom);
+}
+function findClearHudPoint(preferredX,preferredY,{left,right,top,bottom},footprint,rects){
+  if(left>right||top>bottom)return null;
+  const x=clamp(preferredX,left,right),y=clamp(preferredY,top,bottom);
+  if(hudPointClear(x,y,footprint,rects))return {x,y};
+  const {halfWidth,above,below}=footprint,gap=4;
+  const xs=[x,left,right,...rects.flatMap(r=>[r.left-halfWidth-gap,r.right+halfWidth+gap])];
+  const ys=[y,top,bottom,...rects.flatMap(r=>[r.top-below-gap,r.bottom+above+gap])];
+  const candidatesY=new Set(ys.map(value=>clamp(value,top,bottom)));
+  let best=null,bestDistance=Infinity;
+  for(const cx of new Set(xs.map(value=>clamp(value,left,right)))){
+    for(const cy of candidatesY){
+      const distance=(cx-preferredX)**2+(cy-preferredY)**2;
+      if(distance>=bestDistance||!hudPointClear(cx,cy,footprint,rects))continue;
+      best={x:cx,y:cy};bestDistance=distance;
+    }
+  }
+  return best;
+}
+function focusActiveBot(bot,instant=false){
+  if(!isDirectCpuBattle()||!canMoveCurrent()){focusOn(bot.x,bot.y,instant);return null}
+  const layout=battleHudLayout(instant);
+  if(layout.botPoint===undefined){
+    layout.botPoint=findClearHudPoint(VW/2,VH*.46,
+      {left:34,right:VW-34,top:botHudFootprint.above+4,bottom:VH-botHudFootprint.below-4},botHudFootprint,layout.rects);
+  }
+  const point=layout.botPoint;
+  if(!point){focusOn(bot.x,bot.y,instant);return null}
+  camera.targetX=bot.x-point.x/cameraZoom;camera.targetY=bot.y-point.y/cameraZoom;
+  if(instant){camera.x=camera.targetX;camera.y=camera.targetY}
+  return layout;
+}
 function fitBattleView(){
   const units=teams.flatMap(t=>t.worms).filter(w=>w.alive);if(!units.length)return;
   const css=getComputedStyle(document.documentElement),safe=k=>parseFloat(css.getPropertyValue('--safe-'+k))||0;
@@ -484,31 +544,14 @@ function fitBattleView(){
 }
 function fitOpeningBot(bot,bounds,short){
   // Search only camera positions that keep every bot on the screen.
-  const field=canvas.getBoundingClientRect();
-  const selectors='#top .card,#fieldViews button,#battleHint,#utilityControls button,#aimControls,#aimStatus,'+
-    '#weaponDock,#mobile .pad,#sessionSaveNote,#sessionControls button,#battleOptions>summary,#helpAccess,#cameraControls';
-  const obstacles=[...document.querySelectorAll(selectors)].flatMap(el=>{
-    const r=el.getBoundingClientRect();
-    if(!r.width||!r.height||getComputedStyle(el).visibility!=='visible')return [];
-    return [{left:r.left-field.left,right:r.right-field.left,top:r.top-field.top,bottom:r.bottom-field.top}];
-  });
+  const {rects}=battleHudLayout(true);
   const preferredX=screenX(bot.x)*cameraZoom,preferredY=screenY(bot.y)*cameraZoom;
-  const halfWidth=27,above=short?60:78,below=12,gap=4;
+  const footprint={halfWidth:27,above:short?60:78,below:12};
   for(const factor of [1,.86,.72,.58,.46]){
     const zoom=Math.max(.02,cameraZoom*factor);
     const left=25+(bot.x-bounds.minX)*zoom,right=VW-25-(bounds.maxX-bot.x)*zoom;
-    const top=above+(bot.y-bounds.minY)*zoom,bottom=VH-below-(bounds.maxY-bot.y)*zoom;
-    if(left>right||top>bottom)continue;
-    const xs=[preferredX,left,right,...obstacles.flatMap(r=>[r.left-halfWidth-gap,r.right+halfWidth+gap])];
-    const ys=[preferredY,top,bottom,...obstacles.flatMap(r=>[r.top-below-gap,r.bottom+above+gap])];
-    let best=null,bestDistance=Infinity;
-    for(const x of new Set(xs.map(value=>clamp(value,left,right)))){
-      for(const y of new Set(ys.map(value=>clamp(value,top,bottom)))){
-        const distance=(x-preferredX)**2+(y-preferredY)**2;
-        if(distance>=bestDistance||obstacles.some(r=>x+halfWidth>r.left&&x-halfWidth<r.right&&y+below>r.top&&y-above<r.bottom))continue;
-        best={x,y};bestDistance=distance;
-      }
-    }
+    const top=footprint.above+(bot.y-bounds.minY)*zoom,bottom=VH-footprint.below-(bounds.maxY-bot.y)*zoom;
+    const best=findClearHudPoint(preferredX,preferredY,{left,right,top,bottom},footprint,rects);
     if(!best)continue;
     cameraZoom=zoom;camera.x=bot.x-best.x/zoom;camera.y=bot.y-best.y/zoom;
     return;
@@ -547,7 +590,32 @@ function fitShotPreview(instant=false,dt=FIXED_DT){
     ?Math.max(.02,Math.min(1,(right-left-16)/Math.max(1,maxX-minX),(bottom-top-24)/Math.max(1,maxY-minY)))
     :Math.max(.02,Math.min(1,(right-left)/Math.max(1,maxX-minX+110),(bottom-top)/Math.max(1,maxY-minY+160)));
   const blend=instant?1:1-Math.pow(.001,dt);cameraZoom=zoom<cameraZoom?zoom:lerp(cameraZoom,zoom,blend);
-  camera.targetX=(minX+maxX)/2-(left+right)/2/cameraZoom;camera.targetY=(minY+maxY)/2-(top+bottom)/2/cameraZoom;camera.x=lerp(camera.x,camera.targetX,blend);camera.y=lerp(camera.y,camera.targetY,blend);camera.manualUntil=0;
+  const centerX=(left+right)/2,centerY=(top+bottom)/2;
+  camera.targetX=(minX+maxX)/2-centerX/cameraZoom;camera.targetY=(minY+maxY)/2-centerY/cameraZoom;
+  const end=trace.end;
+  let clearEnd=null,rects;
+  if(isDirectCpuBattle()){
+    // Keep the trajectory within the viewport while moving its endpoint away from the HUD.
+    rects=battleHudLayout(instant).rects;
+    for(const scale of [1,.85,.7,.55]){
+      const z=Math.max(.02,cameraZoom*scale),margin=18;
+      clearEnd=findClearHudPoint(centerX+(end.x-(minX+maxX)/2)*z,centerY+(end.y-(minY+maxY)/2)*z,
+        {left:margin+(end.x-minX)*z,right:VW-margin-(maxX-end.x)*z,
+          top:margin+(end.y-minY)*z,bottom:VH-margin-(maxY-end.y)*z},previewEndFootprint,rects);
+      if(!clearEnd)continue;
+      cameraZoom=z;
+      camera.targetX=end.x-clearEnd.x/z;camera.targetY=end.y-clearEnd.y/z;
+      break;
+    }
+  }
+  camera.x=lerp(camera.x,camera.targetX,blend);camera.y=lerp(camera.y,camera.targetY,blend);
+  if(clearEnd){
+    const x=screenX(end.x)*cameraZoom,y=screenY(end.y)*cameraZoom;
+    if(x<14||x>VW-14||y<14||y>VH-14||!hudPointClear(x,y,previewEndFootprint,rects)){
+      camera.x=camera.targetX;camera.y=camera.targetY;
+    }
+  }
+  camera.manualUntil=0;
 }
 function togglePreviewFit(){if(!canShowAimGuide())return;if(!getShotPreview()){toast('목표를 고르면 어디로 날아갈지 볼 수 있어요.');return}if(previewFit){followWorm();return}previewFit=true;initialBattleView=false;overview=false;updateHUD();fitShotPreview(true)}
 function setCameraZoom(value,sx=VW/2,sy=VH/2){
@@ -565,7 +633,13 @@ function toggleOverview(){
   showBattleHint('camera','화면을 끌면 전장을 살필 수 있어요. 내 봇으로 돌아가기를 눌러 복귀해요.');
   updateHUD();
 }
-function followWorm(){if(wormIntro||orientationBlocked||practice?.complete)return;initialBattleView=false;previewFit=false;injuryZoom=null;overview=false;cameraZoom=1;camera.manualUntil=0;const w=current();if(w)focusOn(w.x,w.y,true);updateHUD()}
+function followWorm(){
+  if(wormIntro||orientationBlocked||practice?.complete)return;
+  if(isDirectOverview())clearInput();
+  initialBattleView=false;previewFit=false;injuryZoom=null;overview=false;cameraZoom=1;camera.manualUntil=0;
+  updateHUD();
+  const w=current();if(w)focusActiveBot(w,true);
+}
 function panCamera(dx,dy){
   if(wormIntro||orientationBlocked)return;
   initialBattleView=false;previewFit=false;injuryZoom=null;
@@ -614,6 +688,11 @@ function updateCamera(dt){
   if(!presentationPending())injuredWorms=[];
   if(injuryZoom!==null){cameraZoom=lerp(cameraZoom,injuryZoom,blend);if(Math.abs(cameraZoom-injuryZoom)<.002){cameraZoom=injuryZoom;injuryZoom=null}}
   const exited=directShot?.landing?.event==='bounds';
-  const f=projectiles[0]||walkers[0]||(!exited&&presentationPending()?shotFocus:null)||current();if(f)focusOn(f.x,f.y,false);
-  camera.x=lerp(camera.x,camera.targetX,blend);camera.y=lerp(camera.y,camera.targetY,blend)
+  const bot=current(),f=projectiles[0]||walkers[0]||(!exited&&presentationPending()?shotFocus:null)||bot;
+  const layout=f&&f===bot?focusActiveBot(bot):null;
+  if(f&&f!==bot)focusOn(f.x,f.y,false);
+  camera.x=lerp(camera.x,camera.targetX,blend);camera.y=lerp(camera.y,camera.targetY,blend);
+  if(layout&&!hudPointClear(screenX(bot.x)*cameraZoom,screenY(bot.y)*cameraZoom,botHudFootprint,layout.rects)){
+    camera.x=camera.targetX;camera.y=camera.targetY;
+  }
 }

@@ -61,7 +61,13 @@ async function verifyQuickBattle(page,name,touch){
   await page.click('#overviewBtn');
   await page.evaluate(()=>panCamera(30,10));
   assert.equal(await page.evaluate(()=>overview),true);
+  assert.equal(await page.locator('#followBtn').isVisible(),false);
+  assert.match(await page.locator('#battleHint').innerText(),/차례 시간은 계속 줄어요/);
+  assert.equal(await page.evaluate(()=>canMoveCurrent()||canJumpCurrent()||canAimCurrent()),false);
+  const mapPosition=await page.evaluate(()=>current().x);
   await page.locator('#game').focus();await page.keyboard.press('Space');
+  await page.keyboard.down('ArrowLeft');await page.waitForTimeout(180);await page.keyboard.up('ArrowLeft');
+  assert.equal(await page.evaluate(()=>current().x),mapPosition);
   assert.equal(await page.evaluate(()=>canFireCurrent()||charging||projectiles.length>0),false);
   await page.click('#returnToAim');
   assert.equal(await page.evaluate(()=>overview),false);
@@ -92,6 +98,10 @@ async function verifyQuickBattle(page,name,touch){
   assert.match(await page.locator('#aimReadout').innerText(),/현재 힘/);
   await page.click('#followBtn');
   assert.equal(await page.evaluate(at=>!previewFit&&charging&&chargeAt===at,chargeStarted),true);
+  await page.waitForFunction(()=>document.getElementById('fireButtonText').textContent==='100%',undefined,{timeout:3500});
+  assert.match(await page.locator('#fireCoach').innerText(),/최대 힘 · 떼면 발사/);
+  await page.waitForFunction(()=>charging&&shotPower()===1,undefined,{timeout:3500});
+  assert.ok(await page.evaluate(()=>gameNow-chargeAt>=2500));
   await page.keyboard.press('Escape');await page.keyboard.up('Space');
   assert.equal(await page.evaluate(()=>charging||paused||turnUsedWeapon),false);
   assert.match(await page.locator('#battleHint').innerText(),/발사를 취소했어요/);
@@ -108,6 +118,42 @@ async function verifyQuickBattle(page,name,touch){
   await page.waitForFunction(()=>document.getElementById('battleHint').textContent.includes('시간 안에 눌렀다 떼어요'));
   await page.click('#quitBtn');await page.click('#quitConfirm');
   pass(name+': one click starts the player’s 60-second turn against the CPU');
+}
+async function verifyCompactBattleControls(page,touch){
+  const original=page.viewportSize();
+  await page.setViewportSize(touch?{width:500,height:320}:{width:800,height:600});
+  await page.waitForFunction(()=>VW===innerWidth&&VH===innerHeight);
+  await page.click('#start');
+  if(touch){
+    await page.locator('[data-simple-angle="30"]').tap();
+    assert.match(await page.locator('#battleHint').innerText(),/한 손가락.*먼저 켜요/);
+    const hint=await page.locator('#battleHint').boundingBox();
+    const endTurn=await page.locator('#endTurnBtn').boundingBox();
+    assert.ok(hint&&endTurn&&endTurn.y+endTurn.height<=hint.y,'The compact turn button must clear the guidance');
+    await page.locator('#endTurnBtn').tap();
+    const skip=page.locator('#pairSkipDialog[open]');
+    await skip.waitFor({state:'visible'});
+    await skip.locator('button[value="aim"]').tap();
+    await page.waitForFunction(()=>turnNo===1&&canAimCurrent());
+    pass('500 × 320 shows first-shot guidance and opens the turn confirmation without overlap');
+    await page.locator('#previewFitBtn').tap();
+    await page.waitForFunction(()=>previewFit);
+    await page.locator('#followBtn').tap();
+    await page.waitForFunction(()=>!previewFit&&canFireCurrent());
+    pass('500 × 320 touch restores the bot camera from the upper return button');
+  }else{
+    const fire=await page.locator('[data-act="fire"]').boundingBox();
+    assert.ok(fire);
+    await page.mouse.move(fire.x+fire.width/2,fire.y+fire.height/2);
+    await page.mouse.down();
+    await page.waitForFunction(()=>charging&&gameNow-chargeAt>=220,undefined,{timeout:3500});
+    await page.mouse.up();
+    await page.waitForFunction(()=>turnUsedWeapon&&!previewFit);
+    pass('800 × 600 desktop fires when the center of the fire button is held and released');
+  }
+  await page.click('#quitBtn');await page.click('#quitConfirm');
+  await page.setViewportSize(original);
+  await page.waitForFunction(()=>VW===innerWidth&&VH===innerHeight);
 }
 async function verifySoloRecovery(page){
   await page.setViewportSize({width:667,height:375});
@@ -219,6 +265,7 @@ async function verifySoloRecovery(page){
     assert.equal(await page.locator('meta[name="wormfront-version"]').getAttribute('content'),version);
     assert.equal(await page.evaluate(()=>artFailures.length),0);
     await verifyQuickBattle(page,profile.name,profile.hasTouch);
+    await verifyCompactBattleControls(page,profile.hasTouch);
     await battle(page,profile.name,profile.hasTouch);await page.screenshot({path:path.join(out,profile.name+'-home.png')});
     if(profile.hasTouch){
       await page.setViewportSize({width:390,height:844});await page.locator('#rotateNotice').waitFor({state:'visible'});assert.equal(await page.locator('#rotateNotice').isHidden(),false);

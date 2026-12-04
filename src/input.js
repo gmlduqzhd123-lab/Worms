@@ -185,8 +185,12 @@ document.getElementById('returnToAim').addEventListener('click',()=>{
 const lastDirectShotDialog=document.getElementById('lastDirectShotDialog');
 hud.lastDirectShotBtn.addEventListener('click',()=>{
   if(hud.lastDirectShotBtn.disabled||!lastDirectShot)return;
+  const airstrike=lastDirectShot.type==='airstrike',angle=document.getElementById('lastDirectShotAngle');
+  document.getElementById('lastDirectShotTitle').textContent=airstrike?'지난 공격':'지난 발';
   document.getElementById('lastDirectShotResult').textContent=lastDirectShot.result;
-  document.getElementById('lastDirectShotAngle').textContent='이번 차례 각도 '+Math.round(-aim)+'°';
+  document.getElementById('lastDirectShotAdvice').textContent=directShotNextTip(lastDirectShot);
+  angle.hidden=airstrike;
+  angle.textContent=airstrike?'':'이번 차례 각도 '+Math.round(-aim)+'°';
   openGameDialog(lastDirectShotDialog);
 });
 document.getElementById('lastDirectShotClose').addEventListener('click',()=>lastDirectShotDialog.close());

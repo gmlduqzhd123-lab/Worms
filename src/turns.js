@@ -38,6 +38,7 @@ function current(){
 }
 function isCPU(){return mode==='cpu'&&activeTeam===1}
 function isDirectCpuBattle(){return mode==='cpu'&&!practice&&!beginnerBattle}
+function isDirectOverview(){return isDirectCpuBattle()&&overview}
 function activeTurnSeconds(){return isCPU()?CPU_TURN_SECONDS:turnSec}
 function announceDirectTurn(text){directTurnNotice={text,until:gameNow+3200}}
 function playerTurnLabel(){
@@ -47,11 +48,11 @@ function canPlayerAct(){
   return started&&!paused&&!gameOver&&!wormIntro&&!pairNeedsReady&&!firstBattleNeedsReady&&!firstBattleTimeUp&&!orientationBlocked&&!turnEnding&&!isCPU()&&!!current()?.alive;
 }
 function canMoveCurrent(){
-  if((practice&&practice.firstStep!=='move')||firstBattleReleaseUntil||!canPlayerAct()||walkers.length)return false;
+  if((practice&&practice.firstStep!=='move')||firstBattleReleaseUntil||!canPlayerAct()||isDirectOverview()||walkers.length)return false;
   return deploymentRetreatActive()||(!turnLocked&&!projectiles.length);
 }
 function canJumpCurrent(){return !practice&&canMoveCurrent()&&!rope&&!jetpack}
-function canAimCurrent(){return canPlayerAct()&&!turnLocked&&!projectiles.length&&!walkers.length&&retreatUntil<=gameNow}
+function canAimCurrent(){return canPlayerAct()&&!isDirectOverview()&&!turnLocked&&!projectiles.length&&!walkers.length&&retreatUntil<=gameNow}
 function canEndCurrentTurn(){return !practice&&canAimCurrent()&&!charging&&!firstBattleReleaseUntil}
 function requestPlayerEndTurn(){
   if(!canEndCurrentTurn())return;
@@ -85,7 +86,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   document.getElementById('pairDownloadStatus').textContent='';
   firstChargeStarted=false;
   playerWeapon='bazooka';directOpening=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
-  directDirectionNotice=null;
+  directDirectionNotice=null;lastDirectTimeoutTurn=0;
   document.getElementById('ui').classList.toggle('practicing',training);
   document.getElementById('ui').classList.toggle('pairedBattle',pairPractice);
   document.getElementById('ui').classList.remove('comparing');
@@ -207,20 +208,22 @@ function beginTurn(startingFace=null,startingAngle=null){
   }
   ui.targetTip.style.display='none';turnLeft=activeTurnSeconds();turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
   aim=beginnerBattle?-(firstBattleNeedsReady?(startingAngle??firstBattleSetup?.angle??30):30):-45;facing=activeTeam===0?1:-1;
-  if(isDirectCpuBattle()&&!isCPU()&&lastDirectShot)lastDirectShot.startAngle=Math.round(-aim);
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
   if(startingFace!==null)facing=startingFace;
   if(practice?.firstPlay&&practice.previous)facing=practice.previous.prediction.face;
   turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;
   directAimDetailed=false;
   directOpening=isDirectCpuBattle()&&turnNo===1?{x:w.x,moved:false,aimed:false,shortPressUntil:0}:null;
-  directDirectionNotice=isDirectCpuBattle()&&!isCPU()&&turnNo>1?{until:0}:null;
+  directDirectionNotice=isDirectCpuBattle()&&!isCPU()&&turnNo>1?{until:0,held:false}:null;
   if(overview){overview=false;cameraZoom=1}
-  camera.manualUntil=0;focusOn(w.x,w.y,true);
-  if(!practice&&!pairNeedsReady&&!firstBattleNeedsReady){toast(playerTurnLabel()+' · '+w.name,1200);playSFX('turn')}
+  camera.manualUntil=0;
+  if(!practice&&!pairNeedsReady&&!firstBattleNeedsReady){
+    if(!isDirectCpuBattle())toast(playerTurnLabel()+' · '+w.name,1200);
+    playSFX('turn');
+  }
   initialBattleView=!practice&&turnNo===1;
   updateHUD();
-  if(initialBattleView)fitBattleView();
+  if(initialBattleView)fitBattleView();else focusActiveBot(w,true);
   if(pairNeedsReady){savePairCheckpoint();updateHUD();renderPairReadyMap();document.getElementById('pairReadyAction').focus()}
   if(firstBattleNeedsReady){
     renderFirstBattleReady();
@@ -250,7 +253,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 function returnToStart(){
   practice=null;
   directOpening=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
-  directDirectionNotice=null;
+  directDirectionNotice=null;lastDirectTimeoutTurn=0;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
   firstBattleComparison=null;firstBattleSetup=null;firstBattleSessionId=null;firstBattlePreviewPower=null;
   pairedLessonBattle=false;
@@ -280,7 +283,7 @@ function nextTurn(delay=900){
     if(combatUnsettled()||presentationPending()){scheduleCombat(handoff,100);return}
     if((pairedLessonBattle&&turnNo>=pairTurnLimit)||(beginnerBattle&&turnNo>=FIRST_BATTLE_TURNS)){finishGame();return}
     if(isDirectCpuBattle()){
-      if(!isCPU()&&directShot?.landing){
+      if(!isCPU()&&finalDirectLanding(directShot)){
         lastDirectShot={...directShot,result:directShot.result??describeDirectShot(directShot)};
         renderDirectShotMap(lastDirectShot);
       }

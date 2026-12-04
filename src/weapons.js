@@ -10,11 +10,17 @@ function selectWeapon(id){
 function hasAmmo(id){return !limited.includes(id)||teams[activeTeam].ammo[id]>0}
 function canUseWeapon(id){return hasAmmo(id)||(id==='jetpack'&&jetpack)}
 function spend(id){if(limited.includes(id))teams[activeTeam].ammo[id]--}
-function shotPower(){return practice?.lockedPower??(charging?clamp((gameNow-chargeAt)/1600,.12,1):.12)}
-const FIRST_DIRECT_HOLD_MS=150;
+const DEFAULT_CHARGE_MS=1600,FIRST_DIRECT_CHARGE_MS=2500,FIRST_DIRECT_HOLD_MS=150;
 const DIRECT_RELEASE_WARNING_SECONDS=3;
+const AIRSTRIKE_SHELLS=7;
+function isFirstDirectShot(){return isDirectCpuBattle()&&!!directOpening&&!turnUsedWeapon}
+function shotPower(){
+  if(practice?.lockedPower!=null)return practice.lockedPower;
+  const duration=isFirstDirectShot()?FIRST_DIRECT_CHARGE_MS:DEFAULT_CHARGE_MS;
+  return charging?clamp((gameNow-chargeAt)/duration,.12,1):.12;
+}
 function canFireCurrent(){
-  return !(isDirectCpuBattle()&&overview)&&!targetMode&&canAimCurrent()&&
+  return !targetMode&&canAimCurrent()&&
     (!practice?.firstStep||practice.firstStep==='fire')&&canUseWeapon(selected);
 }
 
@@ -55,7 +61,7 @@ function fireStart(){
 }
 function fireEnd(){
   if(!charging||paused||gameOver||turnLocked||retreatUntil>gameNow||(isDirectCpuBattle()&&overview))return;
-  if(isDirectCpuBattle()&&directOpening&&!turnUsedWeapon&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS){
+  if(isFirstDirectShot()&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS){
     charging=false;ui.powerBox.classList.remove('show');
     directOpening.shortPressUntil=gameNow+2400;
     updateHUD();
@@ -92,14 +98,24 @@ function createBallistic(type,w,pwr,ang,face,target=null){
   return{type,x:w.x+Math.cos(rad)*face*16,y:w.y+Math.sin(rad)*16,
     vx:Math.cos(rad)*face*speed,vy:Math.sin(rad)*speed,r:rule.r,life:rule.life,bounce:rule.bounce||0,owner:w,target}
 }
-function startDirectShot(w,ang,power,origin,face){
+function startDirectAttack(w,attack){
   if(!isDirectCpuBattle()||w.team!==0)return null;
-  directShot={angle:Math.round(-ang),power:Math.round(power*100),origin:{x:origin.x,y:origin.y},face,
-    ownHP:teamHP(0),enemyHP:teamHP(1),landing:null};
+  directShot={...attack,ownHP:teamHP(0),enemyHP:teamHP(1)};
   return directShot;
 }
+function startDirectShot(w,ang,power,origin,face){
+  return startDirectAttack(w,{angle:Math.round(-ang),power:Math.round(power*100),
+    origin:{x:origin.x,y:origin.y},face,landing:null});
+}
 function markDirectLanding(shot,x,y,event,hitTeam=null){
-  if(shot)shot.landing={x,y,event,hitTeam,at:gameNow};
+  if(!shot)return;
+  const landing={x,y,event,hitTeam,at:gameNow};
+  if(shot.type==='airstrike')shot.landings.push(landing);
+  else shot.landing=landing;
+}
+function finalDirectLanding(shot){
+  if(shot?.type==='airstrike')return shot.landings.length===AIRSTRIKE_SHELLS?shot.landings.at(-1):null;
+  return shot?.landing??null;
 }
 function spawnBallistic(type,w,pwr,ang,face,target=null){
   const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
@@ -246,7 +262,16 @@ function useTarget(x,y){
   if(targetMode==='teleport'){
     const destination=teleportDestination(w,x,y);if(!destination){toast('이동할 수 없는 위치');return}playSFX('teleport');spend('teleport');burst(w.x,w.y,'#a78bff',15);w.x=destination.x;w.y=destination.y;w.vx=w.vy=0;w.onGround=true;burst(w.x,w.y,'#a78bff',15);finishTarget();startRetreat(1.2)
   }else if(targetMode==='airstrike'){
-    playSFX('airstrike');spend('airstrike');const dir=wind>=0?1:-1;pendingEmissions=7;commitAttack();for(let i=0;i<7;i++)scheduleCombat(()=>{pendingEmissions--;projectiles.push({type:'air',x:x-dir*170+i*38*dir,y:0-rand(20,100),vx:dir*1.8,vy:8.4,r:5,life:7})},i*100)
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>=WW||y<0||y>=WH){
+      document.getElementById('targetPrompt').textContent='전장 안에서 포탄을 떨어뜨릴 곳을 다시 골라요.';
+      return;
+    }
+    const report=startDirectAttack(w,{type:'airstrike',target:{x,y},landings:[]}),dir=wind>=0?1:-1;
+    playSFX('airstrike');spend('airstrike');pendingEmissions=AIRSTRIKE_SHELLS;commitAttack();
+    for(let i=0;i<AIRSTRIKE_SHELLS;i++)scheduleCombat(()=>{
+      pendingEmissions--;
+      projectiles.push({type:'air',x:x-dir*170+i*38*dir,y:-rand(20,100),vx:dir*1.8,vy:8.4,r:5,life:7,directReport:report});
+    },i*100);
   }else if(targetMode==='homing'){
     spend('homing');targetPoint={x,y};spawnBallistic('homing',w,.72,aim,facing,targetPoint);finishTarget()
   }else if(targetMode==='girder'){

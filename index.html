@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="50">
+<meta name="wormfront-version" content="51">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -36,7 +36,7 @@
 <script src="./ys-qr.js"></script>
 </head>
 <body>
-<div id="rotateNotice" hidden><div class="rotateKeys"><button type="button" class="homeChip install" data-ys-install>📲 설치</button><button type="button" class="homeChip" data-qr aria-label="QR 코드로 접속">📱 QR</button></div><div><span aria-hidden="true">↻</span><h2>기기를 가로로 돌려 주세요</h2><p>가로로 돌리면 게임을 시작하거나 이어할 수 있어요.</p><details id="portraitHelp"><summary>처음 하는 방법</summary><ol><li>시작 화면에서 <b>혼자 처음 해요</b>를 누르세요.</li><li>화살표로 움직이고 30°를 고르세요.</li><li><b>발사</b>를 누르고 있다가 떼세요.</li></ol></details></div></div>
+<div id="rotateNotice" hidden><div class="rotateKeys"><button type="button" class="homeChip install" data-ys-install>📲 설치</button><button type="button" class="homeChip" data-qr aria-label="QR 코드로 접속">📱 QR</button></div><div><span aria-hidden="true">↻</span><h2>기기를 가로로 돌려 주세요</h2><p>가로로 돌리면 게임을 시작하거나 이어할 수 있어요.</p><details id="portraitHelp"><summary>처음 하는 방법</summary><ol><li>시작 화면에서 <b>컴퓨터와 대전</b>을 누르세요.</li><li>화살표로 움직이고 30°를 고르세요.</li><li><b>발사</b>를 누르고 있다가 떼세요.</li></ol></details></div></div>
 <canvas id="game" tabindex="-1" aria-label="게임 전장" inert></canvas>
 <div id="ui">
   <div id="battleHud" inert>
@@ -149,7 +149,7 @@
         <span id="fireButtonText">발사</span><span id="fireCoach" hidden>길게 눌러 놓기</span>
         <span id="firstBattlePowerMeter" aria-hidden="true" hidden><span></span></span>
       </button>
-      <button type="button" class="toolBtn" id="returnToAim" hidden>내 봇으로 돌아가 조준하기</button>
+      <button type="button" class="toolBtn" id="returnToAim" hidden>내 봇으로 돌아가기</button>
       <button class="ctrl" data-act="aimdown" aria-label="조준 낮추기">↘</button>
     </div>
   </div>
@@ -252,12 +252,13 @@
 <dialog id="guideDialog" class="gameDialog" aria-labelledby="guideTitle"><div class="dialogHead"><span id="guideProgress">01 / 06</span><button class="btn ghost" id="guideClose" aria-label="가이드 닫기">닫기</button></div><div id="guideArt"></div><h2 id="guideTitle"></h2><p id="guideBody"></p><p id="guideHint" class="guideHint"></p><div class="dialogActions"><button class="btn ghost" id="guidePrev">이전</button><button class="btn primary" id="guideNext">다음</button></div></dialog>
 <dialog id="historyDialog" class="gameDialog" aria-labelledby="historyTitle"><div class="dialogHead"><h2 id="historyTitle">조준! 각도왕 대전 기록</h2><button class="btn ghost" id="historyClose">닫기</button></div><p>이 브라우저에서 끝까지 한 대전을 최대 30개까지 볼 수 있어요.</p><div id="historyList"></div><div class="dialogActions"><button class="btn ghost" id="clearHistory">기록 삭제</button><button class="btn primary" id="exportHistory">기록 파일 내보내기 (JSON)</button></div></dialog>
 <dialog id="weaponDialog" class="gameDialog" aria-labelledby="weaponDialogTitle"><div class="dialogHead"><h2 id="weaponDialogTitle">무기·도구 고르기</h2><button type="button" class="btn ghost" id="weaponDialogClose">닫기</button></div><div id="weaponGroups"></div></dialog>
-<dialog id="lastDirectShotDialog" class="gameDialog" aria-labelledby="lastDirectShotTitle" aria-describedby="lastDirectShotResult lastDirectShotAngle lastDirectShotDistance">
+<dialog id="lastDirectShotDialog" class="gameDialog" aria-labelledby="lastDirectShotTitle" aria-describedby="lastDirectShotResult lastDirectShotAngle lastDirectShotDistance lastDirectShotAdvice">
   <h2 id="lastDirectShotTitle">지난 발</h2>
   <p id="lastDirectShotResult"></p>
   <canvas id="lastDirectShotMap" class="shortBattleMap" width="540" height="112" role="img" aria-label="지난 발의 출발점과 도착점"></canvas>
-  <div class="shortBattleLegend"><span class="launchMark">출발점</span><span class="landingMark" id="lastDirectShotEnd">도착점</span><span id="lastDirectShotDirection"></span><strong id="lastDirectShotDistance"></strong></div>
+  <div class="shortBattleLegend"><span class="launchMark" id="lastDirectShotStart">출발점</span><span class="landingMark" id="lastDirectShotEnd">도착점</span><span id="lastDirectShotDirection"></span><strong id="lastDirectShotDistance"></strong></div>
   <p id="lastDirectShotAngle"></p>
+  <p id="lastDirectShotAdvice"></p>
   <div class="dialogActions"><button type="button" class="btn primary" id="lastDirectShotClose">계속 조준하기</button></div>
 </dialog>
 <dialog id="lessonIntro" class="gameDialog" aria-labelledby="lessonIntroTitle">
