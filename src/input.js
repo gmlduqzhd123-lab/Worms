@@ -183,6 +183,7 @@ document.getElementById('returnToAim').addEventListener('click',()=>{
   canvas.focus({preventScroll:true});
 });
 const lastDirectShotDialog=document.getElementById('lastDirectShotDialog');
+const lastDirectShotReuse=document.getElementById('lastDirectShotReuse');
 hud.lastDirectShotBtn.addEventListener('click',()=>{
   if(hud.lastDirectShotBtn.disabled||!lastDirectShot)return;
   const airstrike=lastDirectShot.type==='airstrike',angle=document.getElementById('lastDirectShotAngle');
@@ -190,12 +191,20 @@ hud.lastDirectShotBtn.addEventListener('click',()=>{
   document.getElementById('lastDirectShotResult').textContent=lastDirectShot.result;
   document.getElementById('lastDirectShotAdvice').textContent=directShotNextTip(lastDirectShot);
   angle.hidden=airstrike;
-  angle.textContent=airstrike?'':'이번 차례 각도 '+Math.round(-aim)+'°';
+  angle.textContent=airstrike?'':'이번 차례 · '+current().name+' · 현재 각도 '+Math.round(-aim)+'°';
+  lastDirectShotReuse.hidden=airstrike||!Number.isFinite(lastDirectShot.angle)||!canShowAimGuide();
+  if(!lastDirectShotReuse.hidden)lastDirectShotReuse.textContent='지난 각도 '+lastDirectShot.angle+'°로 맞추기';
+  lastDirectShotDialog.returnValue='';
   openGameDialog(lastDirectShotDialog);
 });
 document.getElementById('lastDirectShotClose').addEventListener('click',()=>lastDirectShotDialog.close());
+lastDirectShotReuse.addEventListener('click',()=>lastDirectShotDialog.close('reuse'));
 lastDirectShotDialog.addEventListener('close',()=>{
   closeGameDialog();
+  if(lastDirectShotDialog.returnValue==='reuse'&&setAimElevation(lastDirectShot?.angle)){
+    announceDirectTurn('지난 각도로 맞췄어요. 새 자리의 점선을 봐요.');
+    updateHUD();
+  }
   if(canAimCurrent())canvas.focus({preventScroll:true});
 });
 const heldControls=new Map();

@@ -295,23 +295,28 @@ function updateHUD(){
       powerReadout+=(firstBattleSetup.fromPractice?' · 연습 ':' · 지난 발사 ')+lastPower+'%';
     }
   }
+  const currentAngle=(directAim&&angle===DEFAULT_AIM_ELEVATION?'기본 ':'')+angle+'°';
   setHUDText(hud.angle,practice?.firstStep==='angle'?'각도를 골라요':hideAngle?'힘 '+percent+'% 고정':
-    (directAim?(facing===-1?'왼쪽 발사 · ':'오른쪽 발사 · '):'각도 ')+angle+'°'+powerReadout+(soloPowerIsFixed()?' 고정':''));
+    (directAim?(facing===-1?'왼쪽 발사 · ':'오른쪽 발사 · '):'각도 ')+currentAngle+powerReadout+(soloPowerIsFixed()?' 고정':''));
   const action=fireActionLabel();
   setHUDText(hud.fireText,charging?width:action);
   setHUDAttribute(hud.fireText.parentElement,'aria-label',action);
   if(charging&&ui.power.style.width!==width)ui.power.style.width=width;
   const guidePracticePower=!!(practice?.duelPractice||
     (practice?.firstPlay&&practice.firstStep==='fire'&&!practice.previous))&&canFireCurrent();
-  const directCoach=direct&&!!directOpening&&aimGuide&&action==='발사';
+  const directCoach=usesDirectChargeGuide()&&aimGuide&&action==='발사';
+  const guidedCharging=directCoach&&charging;
+  const keepHolding=guidedCharging&&needsLongerDirectCharge();
   const showCoach=guideBattlePower||guidePracticePower||directCoach||(!practice&&turnNo===1&&!firstChargeStarted&&aimGuide&&action==='발사');
   setHUDFlag(hud.coach,'hidden',!showCoach);
-  setHUDFlag(firstBattlePowerMeter,'hidden',!guideBattlePower&&!guidePracticePower);
+  setHUDAttribute(hud.fireButton,'data-release',guidedCharging?(keepHolding?'hold':'ready'):'');
+  const showMeter=guideBattlePower||guidePracticePower||guidedCharging;
+  setHUDFlag(firstBattlePowerMeter,'hidden',!showMeter);
   firstBattlePowerMeter.classList.toggle('referencePower',guideTargetPower);
   if(guideTargetPower&&firstBattlePowerMeter.style.getPropertyValue('--target-power')!==firstBattlePreviewPower+'%'){
     firstBattlePowerMeter.style.setProperty('--target-power',firstBattlePreviewPower+'%');
   }
-  if(guideBattlePower||guidePracticePower){
+  if(showMeter){
     const fill=firstBattlePowerMeter.firstElementChild;
     if(fill.style.width!==width)fill.style.width=width;
   }
@@ -321,10 +326,9 @@ function updateHUD(){
     if(firstBattleReleaseUntil)coach='지금 떼어요';
     setHUDText(hud.coach,coach);
   }else if(guidePracticePower)setHUDText(hud.coach,charging?'힘이 오르면 떼기':'누르고 힘 모으기');
-  else if(charging)setHUDText(hud.coach,direct&&turnLeft<=DIRECT_RELEASE_WARNING_SECONDS?'시간 안에 떼기':
-    directCoach&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS?'조금 더 누르기':
-      directCoach&&percent===100?'최대 힘 · 떼면 발사':'원하는 곳이면 떼기');
-  else setHUDText(hud.coach,directCoach?'꾹 눌러 힘 모으기':'누르고 있다가 떼기');
+  else if(charging)setHUDText(hud.coach,keepHolding?'누르고 있어요':direct&&turnLeft<=DIRECT_RELEASE_WARNING_SECONDS?'시간 안에 떼기':
+    directCoach?(percent===100?'최대 힘 · 떼면 발사':'이제 떼면 발사'):'원하는 곳이면 떼기');
+  else setHUDText(hud.coach,directCoach?'누르고 떼면 발사':'누르고 있다가 떼기');
   updateBattleHint(phase);
   const exit=directShot?.landing;
   const showExit=exit?.event==='bounds'&&['resolve','retreat'].includes(phase.id);
@@ -477,7 +481,7 @@ function focusOn(x,y,instant=false){
   camera.targetX=clamp(x-cw*.5,minX,Math.max(minX,WW-cw));camera.targetY=clamp(y-ch*framing,minY,Math.max(minY,WH-ch));
   if(instant){camera.x=camera.targetX;camera.y=camera.targetY}
 }
-const botHudFootprint={halfWidth:29,above:79,below:15};
+const botHudFootprint={halfWidth:49,above:73,below:15};
 const previewEndFootprint={halfWidth:14,above:14,below:14};
 let measuredBattleHud=null;
 function battleHudLayout(refresh=false){
@@ -486,12 +490,13 @@ function battleHudLayout(refresh=false){
     return measuredBattleHud;
   }
   const field=canvas.getBoundingClientRect();
-  const selectors='#top .card,#fieldViews button,#battleHint,#targetTip,#utilityControls button,#aimControls,#aimStatus,#aimReadout,'+
+  const selectors='#top .card,#fieldViews button,#battleHint,#targetTip,#utilityControls button,#angleControls,#aimStatus,#aimReadout,'+
     '#weaponDock,#mobile .pad,#sessionSaveNote,#sessionControls button,#battleOptions>summary,#helpAccess,#audioControls,#cameraControls,'+
     '#powerBox.show,#toast.show,#minimapWrap';
   const rects=[...document.querySelectorAll(selectors)].flatMap(el=>{
     const r=el.getBoundingClientRect(),style=getComputedStyle(el);
-    if(!r.width||!r.height||el.closest('details:not([open])')||style.visibility!=='visible'||style.opacity==='0')return [];
+    const closedDetails=el.closest('details:not([open])');
+    if(!r.width||!r.height||(closedDetails&&el.parentElement!==closedDetails)||style.visibility!=='visible'||style.opacity==='0')return [];
     return [{left:r.left-field.left,right:r.right-field.left,top:r.top-field.top,bottom:r.bottom-field.top}];
   });
   measuredBattleHud={width:VW,height:VH,at:now,rects,botPoint:undefined};
@@ -522,8 +527,9 @@ function focusActiveBot(bot,instant=false){
   if(!isDirectCpuBattle()||!canMoveCurrent()){focusOn(bot.x,bot.y,instant);return null}
   const layout=battleHudLayout(instant);
   if(layout.botPoint===undefined){
+    const {halfWidth,above,below}=botHudFootprint;
     layout.botPoint=findClearHudPoint(VW/2,VH*.46,
-      {left:34,right:VW-34,top:botHudFootprint.above+4,bottom:VH-botHudFootprint.below-4},botHudFootprint,layout.rects);
+      {left:halfWidth+4,right:VW-halfWidth-4,top:above+4,bottom:VH-below-4},botHudFootprint,layout.rects);
   }
   const point=layout.botPoint;
   if(!point){focusOn(bot.x,bot.y,instant);return null}
@@ -546,10 +552,11 @@ function fitOpeningBot(bot,bounds,short){
   // Search only camera positions that keep every bot on the screen.
   const {rects}=battleHudLayout(true);
   const preferredX=screenX(bot.x)*cameraZoom,preferredY=screenY(bot.y)*cameraZoom;
-  const footprint={halfWidth:27,above:short?60:78,below:12};
-  for(const factor of [1,.86,.72,.58,.46]){
+  const footprint={...botHudFootprint,above:botHudFootprint.above-(short?18:0)};
+  for(const factor of [1,.86,.72,.58,.46,.32]){
     const zoom=Math.max(.02,cameraZoom*factor);
-    const left=25+(bot.x-bounds.minX)*zoom,right=VW-25-(bounds.maxX-bot.x)*zoom;
+    const left=Math.max(footprint.halfWidth+4,25+(bot.x-bounds.minX)*zoom);
+    const right=Math.min(VW-footprint.halfWidth-4,VW-25-(bounds.maxX-bot.x)*zoom);
     const top=footprint.above+(bot.y-bounds.minY)*zoom,bottom=VH-footprint.below-(bounds.maxY-bot.y)*zoom;
     const best=findClearHudPoint(preferredX,preferredY,{left,right,top,bottom},footprint,rects);
     if(!best)continue;
@@ -640,6 +647,9 @@ function followWorm(){
   updateHUD();
   const w=current();if(w)focusActiveBot(w,true);
 }
+function resumeDirectCameraOnMove(){
+  if(camera.manualUntil>gameNow&&isDirectCpuBattle()&&canMoveCurrent()&&!dragCamera?.moved)followWorm();
+}
 function panCamera(dx,dy){
   if(wormIntro||orientationBlocked)return;
   initialBattleView=false;previewFit=false;injuryZoom=null;
@@ -659,6 +669,7 @@ function injuryFrame(){
 }
 function updateCamera(dt){
   if(wormIntro)return;
+  if(keys.a||keys.d||keys.ArrowLeft||keys.ArrowRight||((rope||jetpack)&&(keys.w||keys.s)))resumeDirectCameraOnMove();
   if(previewFit&&canShowAimGuide()){if(targetMode!=='homing')fitShotPreview(false,dt);return}
   if(initialBattleView){
     if(!attackCommitted&&!projectiles.length&&!walkers.length&&!presentationPending()){

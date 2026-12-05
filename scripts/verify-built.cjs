@@ -47,7 +47,7 @@ async function verifyQuickBattle(page,name,touch){
   if(touch)await page.locator('#flipAim').tap();else await page.click('#flipAim');
   assert.deepEqual(await page.evaluate(()=>({facing,x:current().x})),{facing:-oldFacing.facing,x:oldFacing.x});
   assert.match(await page.locator('#aimReadout').innerText(),/발사 · 60°/);
-  assert.match(await page.locator('#battleHint').innerText(),touch?/한 손가락.*먼저 켜요/:/힘을 모아요/);
+  assert.match(await page.locator('#battleHint').innerText(),touch?/날아갈 길 보기를 눌러요|발사 버튼을 눌렀다가 떼어요/:/스페이스바를 눌렀다가 떼어요/);
   await page.click('#aimDetailsBtn');
   assert.ok(await page.locator('#aimPreset').isVisible());
   await page.locator('#aimPreset').focus();
@@ -126,10 +126,15 @@ async function verifyCompactBattleControls(page,touch){
   await page.click('#start');
   if(touch){
     await page.locator('[data-simple-angle="30"]').tap();
-    assert.match(await page.locator('#battleHint').innerText(),/한 손가락.*먼저 켜요/);
+    await page.evaluate(()=>{
+      announceDirectTurn('끝점이 화면 밖이에요. 다른 손가락으로 날아갈 길 보기를 눌러요 · 버튼 밖에서 떼면 취소.');
+      updateHUD();
+    });
     const hint=await page.locator('#battleHint').boundingBox();
     const endTurn=await page.locator('#endTurnBtn').boundingBox();
+    const readout=await page.locator('#aimReadout').boundingBox();
     assert.ok(hint&&endTurn&&endTurn.y+endTurn.height<=hint.y,'The compact turn button must clear the guidance');
+    assert.ok(readout&&hint.x+hint.width<=readout.x,'The compact aim readout must clear the guidance');
     await page.locator('#endTurnBtn').tap();
     const skip=page.locator('#pairSkipDialog[open]');
     await skip.waitFor({state:'visible'});
@@ -142,11 +147,16 @@ async function verifyCompactBattleControls(page,touch){
     await page.waitForFunction(()=>!previewFit&&canFireCurrent());
     pass('500 × 320 touch restores the bot camera from the upper return button');
   }else{
+    await page.click('#historyBtn');
+    await page.locator('#historyDialog[open]').waitFor();
+    await page.click('#historyClose');
+    await page.waitForFunction(()=>canFireCurrent());
     const fire=await page.locator('[data-act="fire"]').boundingBox();
     assert.ok(fire);
     await page.mouse.move(fire.x+fire.width/2,fire.y+fire.height/2);
     await page.mouse.down();
-    await page.waitForFunction(()=>charging&&gameNow-chargeAt>=220,undefined,{timeout:3500});
+    await page.waitForFunction(()=>charging&&document.querySelector('[data-act="fire"]').dataset.release==='ready',undefined,{timeout:3500});
+    assert.match(await page.locator('#fireCoach').innerText(),/이제 떼면 발사/);
     await page.mouse.up();
     await page.waitForFunction(()=>turnUsedWeapon&&!previewFit);
     pass('800 × 600 desktop fires when the center of the fire button is held and released');

@@ -5,6 +5,7 @@ const pass=name=>tests.push({name,pass:true});
 const server=http.createServer((req,res)=>{const file=path.resolve(root,new URL(req.url,'http://local').pathname.slice(1)||'index.html');if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}res.setHeader('Content-Type',require('./mime.cjs')(file));res.end(fs.readFileSync(file))});
 async function fixture(page){await page.evaluate(()=>{
  clearInput();wormIntro=null;started=true;paused=false;gameOver=false;mode='pvp';activeTeam=0;activeIdx=[0,0];turnWorm=null;turnEnding=false;attackCommitted=false;turnLocked=false;retreatUntil=0;deploymentRetreatUntil=0;combatTasks=[];pendingEmissions=0;settledSince=null;
+ directTurnGuide=null;directShot=null;lastDirectShot=null;directTurnNotice=null;lastDirectTimeoutTurn=0;turnUsedWeapon=false;
  projectiles=[];walkers=[];mines=[];crates=[];girders=[];rope=null;jetpack=false;particles=[];explosions=[];damageLabels=[];injuredWorms=[];shotFocus=null;injuryZoom=null;selected='bazooka';targetMode=null;targetPoint=null;shotgunRemain=0;aim=0;facing=1;wind=0;sudden=false;
  WW=2600;WH=900;waterY=780;terrain.width=WW;terrain.height=WH;tctx.clearRect(0,0,WW,WH);tctx.fillStyle='#527d3b';tctx.fillRect(0,500,WW,400);refreshTerrainCollision();
  teams.forEach((t,i)=>{t.ammo={...defaultAmmo};t.worms=[{team:i,idx:0,name:i?'NPC1':'내캐릭1',x:i?600:300,y:491,vx:0,vy:0,r:9,hp:100,alive:true,onGround:true,hurt:0}]});turnWorm=current();turnSec=120;turnStart=gameNow;turnNo=1;cameraZoom=1;initialBattleView=false;overview=false;previewFit=false;shotPreviewCache=null;camera.x=0;camera.y=160;camera.manualUntil=Infinity;ui.overlay.style.display='none';ui.toast.classList.remove('show');updateHUD();
@@ -59,11 +60,11 @@ async function verifyDirectShotFeedback(page){
    const shooter=current();
    teams[0].worms.push({...shooter,idx:1,name:'내캐릭2',x:shooter.x+100});
    const preview=traceShot(shooter,'bazooka',.12,aim,facing);
-   directOpening={x:shooter.x,moved:false,aimed:true,shortPressUntil:0};
+   directTurnGuide={x:shooter.x,moved:false,aimed:true,shortPressUntil:0,retry:false};
    turnUsedWeapon=false;directShot=null;
-   fireStart();gameNow+=80;fireEnd();
+   fireStart();gameNow+=GUIDED_HOLD_MS-50;fireEnd();
    const shortPressBlocked=!turnUsedWeapon&&!directShot&&!projectiles.length;
-   fireStart();gameNow+=170;fireEnd();
+   fireStart();gameNow+=GUIDED_HOLD_MS+1;fireEnd();
    const step=()=>{gameNow+=FIXED_DT*1000;update(FIXED_DT,gameNow)};
    for(let i=0;i<120&&!directShot.landing;i++)step();
    const resultText=describeDirectShot(directShot);
@@ -72,6 +73,8 @@ async function verifyDirectShotFeedback(page){
    damage(shooter,1);
    for(let i=0;i<480&&!isCPU();i++)step();
    cancelCombat(aiTimer);nextTurn(0);step();
+   const passNotice=directBattleHint(battlePhase());
+   gameNow+=3300;
    const map=document.getElementById('lastDirectShotMap');
    const pixels=map.getContext('2d').getImageData(0,0,map.width,map.height).data;
    let launchMarker=false,landingMarker=false;
@@ -79,7 +82,7 @@ async function verifyDirectShotFeedback(page){
      if(pixels[i]===255&&pixels[i+1]===173&&pixels[i+2]===156)launchMarker=true;
      if(pixels[i]===255&&pixels[i+1]===228&&pixels[i+2]===155)landingMarker=true;
    }
-   return {shortPressBlocked,forecast:preview.hitTeam,resultText,next:directBattleHint(battlePhase()),
+   return {shortPressBlocked,forecast:preview.hitTeam,resultText,passNotice,next:directBattleHint(battlePhase()),
      resultBeforeRetreat,recorded:lastDirectShot?.result,quickAngles:!simpleAngles.hidden,
      launch:lastDirectShot?.origin,forecastLaunch:preview.points[0],launchMarker,landingMarker,
      horizontalDistance:Math.abs(lastDirectShot.landing.x-lastDirectShot.origin.x),
@@ -88,7 +91,8 @@ async function verifyDirectShotFeedback(page){
  assert.equal(result.shortPressBlocked,true);
  assert.equal(result.forecast,0);
  assert.match(result.resultText,/아군에 맞았어요 · 내 팀 체력 −\d+/);
- assert.match(result.next,/지난 발 0° · 힘 12% · 아군 피격 · 점선 끝을 아군에서 멀리 옮겨요/);
+ assert.match(result.passNotice,/컴퓨터가 이번 차례를 넘겼어요/);
+ assert.match(result.next,/지난 발 · 아군 피격 · 점선 끝을 아군에서 멀리 옮겨요/);
  assert.match(result.recorded,/0° · 힘 12% · 아군에 맞았어요 · 내 팀 체력 −\d+/);
  assert.equal(result.recorded,result.resultBeforeRetreat);
  assert.equal(result.quickAngles,true);
@@ -96,6 +100,32 @@ async function verifyDirectShotFeedback(page){
  assert.ok(result.launchMarker&&result.landingMarker);
  assert.equal(result.distanceText,`가로 거리 ${(Math.round(result.horizontalDistance)/10).toFixed(1)}칸`);
  pass('The shot preview identifies a friendly hit, and the next player turn recalls the actual result');
+}
+async function verifyTimeoutRetry(page){
+ await fixture(page);
+ const result=await page.evaluate(()=>{
+   mode='cpu';turnSec=60;
+   const step=ms=>{gameNow+=ms;update(FIXED_DT,gameNow);updateHUD()};
+   step(60000);step(650);
+   cancelCombat(aiTimer);nextTurn(0);step(20);
+   step(8000);
+   const retry=directTurnGuide?.retry,unselected=battleHint.textContent;
+   setAimElevation(60);
+   const aimed=battleHint.textContent;
+   fireStart();
+   const holding=document.getElementById('fireCoach').textContent;
+   step(GUIDED_HOLD_MS+30);
+   const release=document.getElementById('fireCoach').textContent;
+   fireEnd();
+   return {retry,unselected,aimed,holding,release,shot:directShot?.angle};
+ });
+ assert.equal(result.retry,true);
+ assert.match(result.unselected,/시간이 끝나 못 쐈어요.*30°나 60°/);
+ assert.match(result.aimed,/눌렀다가 떼어요/);
+ assert.equal(result.holding,'누르고 있어요');
+ assert.equal(result.release,'이제 떼면 발사');
+ assert.equal(result.shot,60);
+ pass('After a missed turn, the step-by-step guide persists through aiming and a successful retry');
 }
 async function verifyAirstrikeReport(page){
  await fixture(page);
@@ -178,6 +208,7 @@ async function verifyBlastForecast(page){
  await verifyCpuTurns(page);
  await verifyDirectShotFeedback(page);
  await verifyAirstrikeReport(page);
+ await verifyTimeoutRetry(page);
  await verifyBlastForecast(page);
  const rejectCases=[['owner',300,491],['enemy',600,491],['terrain',900,520],['terrain at edge',950,495],['left bounds',20,300],['right bounds',2590,300],['water',900,770],['top bounds',900,20],['NaN',NaN,300],['Infinity',Infinity,300]];
  for(const[name,x,y]of rejectCases){await fixture(page);const result=await page.evaluate(({x,y})=>{selected='girder';fireStart();const ammo=teams[0].ammo.girder;useTarget(x,y);return{count:girders.length,ammo:teams[0].ammo.girder===ammo,target:targetMode,locked:turnLocked,blocked:bodyBlocked(current(),current().x,current().y)}},{x,y});assert.deepEqual(result,{count:0,ammo:true,target:'girder',locked:false,blocked:false});pass('Reject '+name+' placement without ammo loss, trapped units or ending targeting')}

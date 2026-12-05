@@ -28,7 +28,7 @@ function update(dt,ts){
     aim=Math.round(aim);
     if(keys.ArrowUp)aim=clamp(aim-1,-90,13);
     if(keys.ArrowDown)aim=clamp(aim+1,-90,13);
-    if(directOpening&&aim!==before)directOpening.aimed=true;
+    if(directTurnGuide&&aim!==before)directTurnGuide.aimed=true;
   }
   if(keys.z&&!isCPU())panCamera(-6,0)
   if(keys.x&&!isCPU())panCamera(6,0)

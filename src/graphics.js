@@ -43,22 +43,34 @@ const ICON_PATHS={
 };
 function weaponIcon(id){const a=ART_MANIFEST.icons[id];if(a&&!artFailures.includes(a.file)){const b=a.bounds;return '<svg viewBox="'+b.x+' '+b.y+' '+b.w+' '+b.h+'" aria-hidden="true"><image href="'+artUrl(a.file)+'" width="'+(a.width||1254)+'" height="'+(a.height||1254)+'"/></svg>'}return '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(ICON_PATHS[id]||ICON_PATHS.target)+'"/></svg>'}
 function initGraphics(){graphicsInitialized=true;loadArtwork();const labels=ART_MANIFEST.characters.map(c=>c.name);for(const id of ['appearanceA','appearanceB']){const el=document.getElementById(id);el.innerHTML=labels.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('');el.value=id==='appearanceA'?'0':'2'}for(const b of document.querySelectorAll('.weapon'))b.querySelector('.ico').innerHTML=weaponIcon(b.dataset.w)}
+function compactDirectRoster(){return isDirectCpuBattle()&&(overview||(initialBattleView&&cameraZoom<.3))}
 function drawHealthLabel(w,x,y){
  const a=w.hpAnim,animating=!!(a&&gameNow<a.at+a.duration),hp=Math.ceil(displayedHP(w));
  if(!w.alive&&!animating&&!deathAnimating(w))return;
  const compact=VH<=320&&(initialBattleView||wormIntro?.overview);
  const actor=practice||mode!=='cpu'?'':w.team===0?'내 봇':'컴퓨터 봇';
- const name=actor&&(beginnerBattle||(!wormIntro&&w===current()))?actor:w.name;
- const highlightActive=isDirectCpuBattle()&&!isCPU()&&w===current()&&(initialBattleView||gameNow-turnStart<2200);
+ const active=w===current();
+ const highlightActive=isDirectCpuBattle()&&active&&w.team===0&&!gameOver;
+ const name=highlightActive?'내 봇 · '+w.name:actor&&(beginnerBattle||(!wormIntro&&active))?actor:w.name;
  ctx.save();ctx.translate(x,y);ctx.scale(1/cameraZoom,1/cameraZoom);x=0;y=(compact?18:0)-Math.max(0,(cameraZoom-1)*34);
- if(highlightActive){
-   ctx.fillStyle='#102337';ctx.strokeStyle='#ffe49b';ctx.lineWidth=1;
-   ctx.beginPath();ctx.roundRect(-24,y-77,48,41,6);ctx.fill();ctx.stroke();
+ if(compactDirectRoster()&&!active&&!animating&&w.alive){
+   ctx.fillStyle=teams[w.team].color;ctx.strokeStyle='#102337';ctx.lineWidth=1.5;ctx.beginPath();
+   if(w.team===0)ctx.arc(0,-26,4.5,0,Math.PI*2);
+   else{ctx.moveTo(0,-32);ctx.lineTo(6,-26);ctx.lineTo(0,-20);ctx.lineTo(-6,-26);ctx.closePath()}
+   ctx.fill();ctx.stroke();ctx.restore();return;
  }
- ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#102337';ctx.font=compact?'800 9px system-ui':'800 12px system-ui';
- ctx.strokeText(name,x,y-64);ctx.fillStyle=highlightActive?'#ffe49b':teams[w.team].color;ctx.fillText(name,x,y-64);
- ctx.font=compact?'900 10px system-ui':'900 12px system-ui';ctx.strokeText('체력 '+hp,x,y-48);ctx.fillStyle=animating?'#ffdd8b':'#fff8df';ctx.fillText('체력 '+hp,x,y-48);
- ctx.fillStyle='#102337';ctx.fillRect(x-18,y-43,36,5);if(animating){ctx.fillStyle='#ffd387';ctx.fillRect(x-17,y-42,34*a.from/100,3)}ctx.fillStyle=animating?'#ff7373':teams[w.team].color;ctx.fillRect(x-17,y-42,34*hp/100,3);ctx.restore();
+ ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#102337';
+ ctx.font=highlightActive?'800 11px system-ui':compact?'800 9px system-ui':'800 12px system-ui';
+ const labelY=y-(highlightActive?59:64),hpY=y-(highlightActive?45:48),barY=hpY+5;
+ if(highlightActive){
+   const width=Math.max(66,ctx.measureText(name).width+16);
+   ctx.fillStyle='#102337';ctx.strokeStyle='#ffe49b';ctx.lineWidth=1;
+   ctx.beginPath();ctx.roundRect(-width/2,y-72,width,38,6);ctx.fill();ctx.stroke();
+ }
+ ctx.lineWidth=3;ctx.strokeStyle='#102337';ctx.strokeText(name,x,labelY);
+ ctx.fillStyle=highlightActive?'#ffe49b':teams[w.team].color;ctx.fillText(name,x,labelY);
+ ctx.font=compact||highlightActive?'900 10px system-ui':'900 12px system-ui';ctx.strokeText('체력 '+hp,x,hpY);ctx.fillStyle=animating?'#ffdd8b':'#fff8df';ctx.fillText('체력 '+hp,x,hpY);
+ ctx.fillStyle='#102337';ctx.fillRect(x-18,barY,36,5);if(animating){ctx.fillStyle='#ffd387';ctx.fillRect(x-17,barY+1,34*a.from/100,3)}ctx.fillStyle=animating?'#ff7373':teams[w.team].color;ctx.fillRect(x-17,barY+1,34*hp/100,3);ctx.restore();
 }
 // Aim elevation is measured from the horizontal in the worm's facing direction.
 // Keep this HUD in screen pixels so camera zoom cannot shrink the degree labels.

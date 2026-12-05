@@ -85,7 +85,7 @@ function startGame({training=false,previous=null,retryShot=null,lockedPower=null
   document.getElementById('pairResultActions').hidden=true;
   document.getElementById('pairDownloadStatus').textContent='';
   firstChargeStarted=false;
-  playerWeapon='bazooka';directOpening=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
+  playerWeapon='bazooka';directTurnGuide=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
   directDirectionNotice=null;lastDirectTimeoutTurn=0;
   document.getElementById('ui').classList.toggle('practicing',training);
   document.getElementById('ui').classList.toggle('pairedBattle',pairPractice);
@@ -199,7 +199,8 @@ function beginTurn(startingFace=null,startingAngle=null){
   turnWorm=null;turnEnding=false;attackCommitted=false;turnUsedWeapon=false;clearInput();turnLocked=false;charging=false;retreatUntil=0;targetMode=null;targetPoint=null;rope=null;jetpack=false;jetFuel=0;shotgunRemain=0;
   firstBattleNeedsReady=beginnerBattle&&turnNo===1;
   directShot=null;
-  if(isDirectCpuBattle()&&!isCPU()){
+  const directPlayer=isDirectCpuBattle()&&!isCPU();
+  if(directPlayer){
     selected=hasAmmo(playerWeapon)?playerWeapon:'bazooka';
     if(selected!==playerWeapon){
       if(!(directTurnNotice?.until>gameNow))announceDirectTurn('탄약을 다 써서 바람포로 바꿨어요.');
@@ -207,14 +208,15 @@ function beginTurn(startingFace=null,startingAngle=null){
     }
   }
   ui.targetTip.style.display='none';turnLeft=activeTurnSeconds();turnStart=gameNow;wind=practice||beginnerBattle?0:rand(-.062,.062);
-  aim=beginnerBattle?-(firstBattleNeedsReady?(startingAngle??firstBattleSetup?.angle??30):30):-45;facing=activeTeam===0?1:-1;
+  aim=beginnerBattle?-(firstBattleNeedsReady?(startingAngle??firstBattleSetup?.angle??30):30):-DEFAULT_AIM_ELEVATION;facing=activeTeam===0?1:-1;
   const w=current(),enemy=nearestEnemy(w);if(enemy)facing=enemy.x>=w.x?1:-1;
   if(startingFace!==null)facing=startingFace;
   if(practice?.firstPlay&&practice.previous)facing=practice.previous.prediction.face;
   turnWorm=w;w.jumpAt=-Infinity;w.jumpState=0;
   directAimDetailed=false;
-  directOpening=isDirectCpuBattle()&&turnNo===1?{x:w.x,moved:false,aimed:false,shortPressUntil:0}:null;
-  directDirectionNotice=isDirectCpuBattle()&&!isCPU()&&turnNo>1?{until:0,held:false}:null;
+  const retry=directPlayer&&lastDirectTimeoutTurn>0&&lastDirectTimeoutTurn===turnNo-2;
+  directTurnGuide=directPlayer&&(turnNo===1||retry)?{x:w.x,moved:false,aimed:false,shortPressUntil:0,retry}:null;
+  directDirectionNotice=directPlayer&&turnNo>1?{until:0,held:false}:null;
   if(overview){overview=false;cameraZoom=1}
   camera.manualUntil=0;
   if(!practice&&!pairNeedsReady&&!firstBattleNeedsReady){
@@ -252,7 +254,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 
 function returnToStart(){
   practice=null;
-  directOpening=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
+  directTurnGuide=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
   directDirectionNotice=null;lastDirectTimeoutTurn=0;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
   firstBattleComparison=null;firstBattleSetup=null;firstBattleSessionId=null;firstBattlePreviewPower=null;

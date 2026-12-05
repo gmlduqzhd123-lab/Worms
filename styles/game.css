@@ -241,6 +241,7 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
   gap:2px;padding:2px;border-radius:10px;line-height:1.05;
 }
 #fireCoach{font-size:9px;color:#fff0ba;line-height:1.1;word-break:keep-all}
+#mobile [data-release="ready"]{border-color:#ffe49b}
 #ui :is(.ctrl,.weapon,#endTurnBtn):disabled{opacity:.55;cursor:default}
 #ui :is([data-act="fire"],#practicePrevious):focus-visible{outline:2px solid #ffe49b;outline-offset:2px}
 html[data-mobile="false"] #ui:not(.practicing) #mobile{
@@ -515,6 +516,7 @@ html[data-mobile="true"][data-portrait="false"] #ui.comparing #mobile{display:no
 #audioControls{top:128px}
 #cameraControls{top:168px}
 html[data-mobile="false"] #helpAccess{top:74px}
+html[data-mobile="false"] #ui.directBattle #helpAccess{top:215px}
 #top[data-team="0"] .team.left{border-color:#ffbdab}
 #top[data-team="1"] .team.right{border-color:#91efce}
 #turnLabel{font-size:15px}
@@ -536,7 +538,7 @@ html[data-mobile="false"] #helpAccess{top:74px}
 #lastDirectShotDialog{padding:15px 20px}
 #lastDirectShotDialog h2{margin:0;font-size:22px}
 #lastDirectShotDialog p{margin:7px 0;line-height:1.4}
-#lastDirectShotDialog .dialogActions{margin-top:8px}
+#lastDirectShotDialog .dialogActions{margin-top:8px;flex-wrap:wrap}
 #lastDirectShotMap{height:clamp(62px,24dvh,112px)}
 #lastDirectShotAdvice{color:#ffe49b;font-size:13px;font-weight:750}
 .shortBattleLegend{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px 10px;margin-top:3px;
@@ -709,6 +711,19 @@ html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{dis
   html[data-mobile="true"][data-portrait="false"] #fieldViews{
     top:calc(94px + var(--safe-top));gap:3px}
   html[data-mobile="true"][data-portrait="false"] #battleHint{top:calc(140px + var(--safe-top))}
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #battleHint{
+    max-width:min(140px,42%);max-height:max(32px,calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 258px));
+    overflow:auto;pointer-events:auto;touch-action:pan-y;padding:4px 6px;line-height:1.25;
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #sessionSaveNote{
+    width:1px;height:1px;overflow:hidden;padding:0;clip-path:inset(50%);
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #aimStatus:has(#flipAim:not([hidden])){
+    left:0;right:0;transform:none;width:auto;justify-content:center;gap:3px;
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle #aimReadout{
+    min-width:0;max-width:100%;white-space:normal;text-align:center;padding-inline:5px;
+  }
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #endTurnBtn{
     position:fixed;top:calc(var(--app-top,0px) + 50px + var(--safe-top));
     left:calc(var(--app-left,0px) + max(8px,var(--safe-left)));

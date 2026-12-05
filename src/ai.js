@@ -7,7 +7,10 @@ function cpuMayAct(){
  return isCPU()&&!gameOver&&!paused&&!turnLocked&&!turnEnding&&gameNow-turnStart<CPU_TURN_SECONDS*1000;
 }
 function scheduleAI(){cpuWalk=null;cpuStatus='발사할 자리를 찾는 중';aiBusy=true;updateHUD();aiTimer=scheduleCombat(cpuAct,400)}
-function nearestEnemy(w){return living(1-w.team).slice().sort((a,b)=>dist(w.x,w.y,a.x,a.y)-dist(w.x,w.y,b.x,b.y))[0]}
+function nearestEnemy(w,direction=0){
+ return living(1-w.team).filter(bot=>!direction||(bot.x-w.x)*direction>=0)
+   .sort((a,b)=>dist(w.x,w.y,a.x,a.y)-dist(w.x,w.y,b.x,b.y))[0];
+}
 // Probe one walking segment without mutating the terrain or live worm.
 function cpuSafeStep(w,dir){
  const nx=w.x+dir*4;if(nx<w.r+8||nx>WW-w.r-8)return null;

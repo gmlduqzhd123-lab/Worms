@@ -219,15 +219,19 @@ function describeDirectShot(shot){
 }
 function directShotNextTip(shot){
   if(shot.type==='airstrike')return '포탄이 떨어진 범위를 보고 다음 목표를 골라요.';
-  const {landing}=shot;
-  switch(landing.event){
-    case 'bounds':return '점선 끝을 전장 안에 맞춰 봐요.';
-    case 'terrain':return '언덕을 넘기려면 각도를 높여 봐요.';
-    case 'water':return '점선 끝이 땅에 닿도록 힘을 바꿔 봐요.';
-    case 'worm':return landing.hitTeam===0?'점선 끝을 아군에서 멀리 옮겨요.':'새 봇 자리에서도 상대 봇 가까이 조준해요.';
-    case 'fuse':return '터질 곳을 보면서 발사 힘을 맞춰 봐요.';
-    default:return '새 봇 자리에서 점선 끝을 다시 확인해요.';
-  }
+  const {landing,origin,opponent,face,angle,power,weapon}=shot;
+  const {event}=landing;
+  if(event==='worm')return landing.hitTeam===0?'점선 끝을 아군에서 멀리 옮겨요.':'새 자리에서도 상대 봇 가까이 조준해요.';
+  const adjustablePower=weapon!=='homing';
+  const distancePastOpponent=opponent?(landing.x-opponent.x)*face:0;
+  if(opponent&&(opponent.x-origin.x)*face< -12)return '상대 봇이 있는 쪽으로 돌려 봐요.';
+  if((event==='bounds'||distancePastOpponent>60)&&adjustablePower&&power>MIN_SHOT_POWER*100)return '지난 발보다 힘을 줄여 봐요.';
+  if(event==='bounds')return landing.y<0&&angle>0?'각도를 조금 낮춰 봐요.':'각도를 바꿔 점선 끝을 전장 안에 맞춰요.';
+  if(event==='terrain'&&distancePastOpponent< -60&&landing.y<origin.y-12&&angle<90)return '언덕을 넘기게 각도를 높여 봐요.';
+  if(event==='terrain'&&distancePastOpponent< -60&&adjustablePower&&power<100)return '지난 발보다 힘을 조금 늘려 봐요.';
+  if(event==='water')return '점선 끝을 땅 위에 맞춰 봐요.';
+  if(event==='fuse')return '터질 곳을 상대 봇 가까이에 맞춰 봐요.';
+  return '점선 끝을 상대 봇 가까이에 맞춰 봐요.';
 }
 function renderDirectShotMap(shot){
   const airstrike=shot.type==='airstrike',start=airstrike?shot.target:shot.origin;
@@ -305,6 +309,11 @@ function directFacingText(){return (facing<0?'왼쪽':'오른쪽')+'을 향해�
 function directDirectionPromptActive(){
   return directDirectionNotice?.until>gameNow&&!charging&&canShowAimGuide()&&facesAwayFromNearestEnemy(current());
 }
+function directDestinationOffscreen(trace){
+  if(!trace)return false;
+  const x=screenX(trace.end.x)*cameraZoom,y=screenY(trace.end.y)*cameraZoom;
+  return x<0||x>VW||y<0||y>VH;
+}
 function directBattleHint(phase,trace=null){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
   const shot=directShot,landing=finalDirectLanding(shot);
@@ -321,19 +330,15 @@ function directBattleHint(phase,trace=null){
   if(overview&&playerAiming)return finishingSoon?'곧 차례가 끝나요. 내 봇으로 돌아가 조준해요.':
     '차례 시간은 계속 줄어요. 내 봇으로 돌아가면 움직일 수 있어요.';
   if(!isCPU()&&phase.id==='charge'){
-    const waitForCharge=isFirstDirectShot()&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS;
     const pointerCharge=hasHeldFirePointer();
     const atMax=Math.round(shotPower()*100)===100;
     let guide=atMax?'최대 힘이에요. 떼면 발사돼요':'점선이 원하는 곳을 가리킬 때 떼어요';
-    if(trace){
-      const x=screenX(trace.end.x)*cameraZoom,y=screenY(trace.end.y)*cameraZoom;
-      if(trace.end.event==='bounds')guide=(atMax?'최대 힘이에요. ':'')+'전장 밖으로 나갈 수 있어요';
-      else if(!previewFit&&(x<0||x>VW||y<0||y>VH))guide=pointerCharge&&isMobileDevice()
-        ?'도착점이 화면 밖이에요. 다른 손가락으로 날아갈 길 보기를 눌러요'
-        :'도착점이 화면 밖이에요. 날아갈 길 보기를 눌러요';
-    }
-    if(waitForCharge)guide='조금 더 누르고 있어요';
+    if(trace?.end.event==='bounds')guide=(atMax?'최대 힘이에요. ':'')+'전장 밖으로 나갈 수 있어요';
+    else if(!previewFit&&directDestinationOffscreen(trace))guide=pointerCharge&&isMobileDevice()
+      ?'끝점이 화면 밖이에요. 다른 손가락으로 날아갈 길 보기를 눌러요'
+      :'끝점이 화면 밖이에요. 날아갈 길 보기를 눌러요';
     if(finishingSoon)guide='시간이 끝나기 전에 떼면 발사돼요';
+    if(needsLongerDirectCharge())guide='조금 더 누르고 있어요';
     return guide+(pointerCharge?' · 버튼 밖에서 떼면 취소.':' · Esc로 취소.');
   }
   if(playerAiming){
@@ -344,34 +349,28 @@ function directBattleHint(phase,trace=null){
     if(directDirectionPromptActive()){
       return directFacingText()+' 방향 바꾸기로 돌 수 있어요.';
     }
-    if(lastDirectTimeoutTurn>0&&lastDirectTimeoutTurn===turnNo-2&&gameNow-turnStart<7000){
-      const recovery='지난 차례엔 시간이 끝나 못 쐈어요. '+(instruction||'각도를 골라 한 발 쏴 봐요.');
-      return notice?notice+' · '+recovery:recovery;
-    }
+    if(camera.manualUntil>gameNow)return '전장을 보는 중이에요. 이동하면 내 봇을 따라가요.';
     if(instruction)return instruction;
   }
-  if(playerAiming&&lastDirectShot&&gameNow-turnStart<4500){
-    const last=lastDirectShot;
-    const summary=last.type==='airstrike'?'지난 공격 · '+weaponNames.airstrike+' · '+last.landings.length+'발':
-      '지난 발 '+last.angle+'° · 힘 '+last.power+'% · '+directLandingText(last.landing,true)+' · '+directShotNextTip(last);
-    return notice?notice+' · '+summary:summary;
-  }
   if(notice)return notice;
-  if(!directOpening||turnUsedWeapon||targetMode)return '';
-  if(phase.id!=='aim')return '';
-  const fire=isMobileDevice()?'발사 버튼을':'스페이스바를';
-  if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
-  if(directOpening.shortPressUntil>gameNow)return '꾹 눌러야 힘이 차요.';
-  const touchPreview=isMobileDevice()&&!previewFit;
-  const firingHint=touchPreview?'한 손가락으로 쏠 땐 날아갈 길 보기를 먼저 켜요.':fire+' 꾹 눌러 힘을 모아요.';
-  if(directOpening.moved){
-    const direction=directFacingText();
-    if(facesAwayFromNearestEnemy(current()))return direction+' 방향 바꾸기로 돌 수 있어요.'+
-      (touchPreview&&directOpening.aimed?' '+firingHint:'');
-    return direction+' '+(directOpening.aimed?firingHint:'30° 또는 60°를 골라요.');
+  if(!playerAiming||turnUsedWeapon||targetMode)return '';
+  const startGuide=directTurnGuide;
+  if(!startGuide){
+    if(!lastDirectShot||gameNow-turnStart>=5500)return '';
+    const tip=directShotNextTip(lastDirectShot);
+    return lastDirectShot.type==='airstrike'?tip:'지난 발 · '+directLandingText(lastDirectShot.landing,true)+' · '+tip;
   }
-  if(directOpening.aimed)return firingHint;
-  return isMobileDevice()?'화살표를 꾹 눌러 이동해 봐요.':'← 또는 → 키로 이동해 봐요.';
+  const touch=isMobileDevice(),fire=touch?'발사 버튼을':'스페이스바를';
+  if(turnLeft<=10)return '곧 차례가 끝나요 · '+fire+' 꾹 눌러요.';
+  if(startGuide.shortPressUntil>gameNow)return '꾹 눌러야 힘이 차요. 다시 눌러요.';
+  if(startGuide.retry&&!startGuide.aimed)return '시간이 끝나 못 쐈어요. 30°나 60°를 골라요.';
+  if(startGuide.moved&&facesAwayFromNearestEnemy(current()))return directFacingText()+' 방향 바꾸기로 돌 수 있어요.';
+  if(startGuide.aimed){
+    if(touch&&!previewFit&&directDestinationOffscreen(trace))return '끝점이 화면 밖이에요. 날아갈 길 보기를 눌러요.';
+    return fire+' 눌렀다가 떼어요.';
+  }
+  if(startGuide.moved)return '30° 또는 60°를 골라요.';
+  return touch?'◀ 또는 ▶를 꾹 눌러 이동해요.':'← 또는 → 키로 이동해 봐요.';
 }
 function updateBattleHint(phase){
   if(phase.id==='aim'&&!practice&&!isCPU()&&gameNow>=battleHintUntil){
@@ -387,7 +386,7 @@ function updateBattleHint(phase){
   const normal=gameNow<battleHintUntil&&['aim','practice'].includes(phase.id);
   const trace=isDirectCpuBattle()&&['aim','charge'].includes(phase.id)?getShotPreview():null;
   const openingHint=directBattleHint(phase,trace);
-  const nearby=openingHint&&normal&&directOpening&&turnLeft>10
+  const nearby=openingHint&&normal&&directTurnGuide&&turnLeft>10
     ?{mine:'감응타일 조심',water:'물 조심',crate:'상자가 가까워요'}[battleHintKey]:null;
   const base=openingHint?(openingHint+(nearby?' · '+nearby:'')):normal?battleHintText:'';
   const self=trace?.blast?.self,ally=trace?.blast?.ally;

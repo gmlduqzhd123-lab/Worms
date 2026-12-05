@@ -24,10 +24,10 @@ let firstBattleSessionId=null,firstBattlePreviewPower=null;
 let pairedLessonBattle=false,pairNeedsReady=false,pairLastShots=[null,null];
 let pairTurnShots=[],pairHistoryStart=1,pairMapField=null;
 let pairTurnLimit=4,pairPlannedAngle=null,pairPrediction=null,pairTurnFired=false;
-const CPU_PLAYER_TURN_SECONDS=60,CPU_TURN_SECONDS=5;
+const CPU_PLAYER_TURN_SECONDS=60,CPU_TURN_SECONDS=5,DEFAULT_AIM_ELEVATION=45;
 let activeTeam=0,activeIdx=[0,0],turnSec=45,turnLeft=45,turnStart=0,turnLocked=false,turnNo=0,sdAt=20,sudden=false;
-let selected='bazooka',aim=-45,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
-let playerWeapon='bazooka',directOpening=null,directAimDetailed=false,directShot=null,lastDirectShot=null,directTurnNotice=null;
+let selected='bazooka',aim=-DEFAULT_AIM_ELEVATION,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
+let playerWeapon='bazooka',directTurnGuide=null,directAimDetailed=false,directShot=null,lastDirectShot=null,directTurnNotice=null;
 let directDirectionNotice=null,lastDirectTimeoutTurn=0;
 let targetMode=null,targetPoint=null,shotgunRemain=0,rope=null,jetpack=false,jetFuel=0;
 let projectiles=[],particles=[],explosions=[],damageLabels=[],mines=[],crates=[],girders=[],clouds=[],walkers=[];
@@ -104,7 +104,7 @@ function screenY(y){return y-camera.y}
 function setAimElevation(degrees){
   if(practice?.lesson||firstBattleReleaseUntil||!canShowAimGuide()||!Number.isFinite(degrees))return false;
   aim=-clamp(Math.round(degrees),-13,90);
-  if(directOpening)directOpening.aimed=true;
+  if(directTurnGuide)directTurnGuide.aimed=true;
   updateHUD();
   return true;
 }

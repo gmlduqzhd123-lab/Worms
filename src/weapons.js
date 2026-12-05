@@ -10,14 +10,16 @@ function selectWeapon(id){
 function hasAmmo(id){return !limited.includes(id)||teams[activeTeam].ammo[id]>0}
 function canUseWeapon(id){return hasAmmo(id)||(id==='jetpack'&&jetpack)}
 function spend(id){if(limited.includes(id))teams[activeTeam].ammo[id]--}
-const DEFAULT_CHARGE_MS=1600,FIRST_DIRECT_CHARGE_MS=2500,FIRST_DIRECT_HOLD_MS=150;
+const MIN_SHOT_POWER=.12,DEFAULT_CHARGE_MS=1600,GUIDED_CHARGE_MS=2500;
+const GUIDED_HOLD_MS=GUIDED_CHARGE_MS*MIN_SHOT_POWER;
 const DIRECT_RELEASE_WARNING_SECONDS=3;
 const AIRSTRIKE_SHELLS=7;
-function isFirstDirectShot(){return isDirectCpuBattle()&&!!directOpening&&!turnUsedWeapon}
+function usesDirectChargeGuide(){return isDirectCpuBattle()&&!!directTurnGuide&&!turnUsedWeapon}
+function needsLongerDirectCharge(){return usesDirectChargeGuide()&&gameNow-chargeAt<GUIDED_HOLD_MS}
 function shotPower(){
   if(practice?.lockedPower!=null)return practice.lockedPower;
-  const duration=isFirstDirectShot()?FIRST_DIRECT_CHARGE_MS:DEFAULT_CHARGE_MS;
-  return charging?clamp((gameNow-chargeAt)/duration,.12,1):.12;
+  const duration=usesDirectChargeGuide()?GUIDED_CHARGE_MS:DEFAULT_CHARGE_MS;
+  return charging?clamp((gameNow-chargeAt)/duration,MIN_SHOT_POWER,1):MIN_SHOT_POWER;
 }
 function canFireCurrent(){
   return !targetMode&&canAimCurrent()&&
@@ -61,9 +63,9 @@ function fireStart(){
 }
 function fireEnd(){
   if(!charging||paused||gameOver||turnLocked||retreatUntil>gameNow||(isDirectCpuBattle()&&overview))return;
-  if(isFirstDirectShot()&&gameNow-chargeAt<FIRST_DIRECT_HOLD_MS){
+  if(needsLongerDirectCharge()){
     charging=false;ui.powerBox.classList.remove('show');
-    directOpening.shortPressUntil=gameNow+2400;
+    directTurnGuide.shortPressUntil=gameNow+2400;
     updateHUD();
     return;
   }
@@ -103,9 +105,11 @@ function startDirectAttack(w,attack){
   directShot={...attack,ownHP:teamHP(0),enemyHP:teamHP(1)};
   return directShot;
 }
-function startDirectShot(w,ang,power,origin,face){
-  return startDirectAttack(w,{angle:Math.round(-ang),power:Math.round(power*100),
-    origin:{x:origin.x,y:origin.y},face,landing:null});
+function startDirectShot(w,ang,power,origin,face,weapon){
+  if(!isDirectCpuBattle()||w.team!==0)return null;
+  const opponent=nearestEnemy(w,face)??nearestEnemy(w);
+  return startDirectAttack(w,{weapon,angle:Math.round(-ang),power:Math.round(power*100),
+    origin:{x:origin.x,y:origin.y},face,opponent:opponent?{x:opponent.x,y:opponent.y}:null,landing:null});
 }
 function markDirectLanding(shot,x,y,event,hitTeam=null){
   if(!shot)return;
@@ -120,7 +124,7 @@ function finalDirectLanding(shot){
 function spawnBallistic(type,w,pwr,ang,face,target=null){
   const shot=createBallistic(type,w,pwr,ang,face,target),report=recordPairShot(type,ang,pwr,w,face);
   if(report)shot.pairReport=report;
-  shot.directReport=startDirectShot(w,ang,pwr,shot,face);
+  shot.directReport=startDirectShot(w,ang,pwr,shot,face,type);
   if(beginnerBattle&&w.team===0){
     const opponent=nearestEnemy(w);
     firstBattleShot={angle:Math.round(-ang),power:Math.round(pwr*100),face,opponent,origin:{x:w.x,y:w.y},
@@ -198,7 +202,7 @@ function shootShotgun(w,pwr){
   turnUsedWeapon=true;
   const report=recordPairShot('shotgun',aim,pwr,w,facing);
   const trace=traceShotgun(w,pwr,aim,facing),{x,y}=trace.end,hit=trace.hit;
-  const directReport=startDirectShot(w,aim,pwr,trace.points[0],facing);
+  const directReport=startDirectShot(w,aim,pwr,trace.points[0],facing,'shotgun');
   if(report)report.landing={...trace.end};
   markDirectLanding(directReport,x,y,trace.end.event,hit?.team);
   rememberImpact(x,y);carve(x,y,15);burst(x,y,'#ffe3a0',9);if(hit)damage(hit,25,(hit.x-w.x>0?1:-1)*1.8,-1.4);shotgunRemain--;playSFX('shotgun');

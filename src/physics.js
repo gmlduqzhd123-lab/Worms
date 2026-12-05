@@ -38,8 +38,8 @@ function wormStep(w,dt){
     if(can&&!knocked){if(keys.a||keys.ArrowLeft){w.vx-=MOVE*.11;facing=-1}if(keys.d||keys.ArrowRight){w.vx+=MOVE*.11;facing=1}}
     w.vx*=knocked||!wasGround?.985:.82;w.vx=clamp(w.vx,knocked||!wasGround?-12:-MOVE,knocked||!wasGround?12:MOVE);w.vy=Math.min(FALLMAX,w.vy+G);
     const impact=w.vy,oldX=w.x,landed=moveBody(w,w.vx,w.vy,wasGround&&!knocked);
-    if(can&&!knocked&&directOpening&&!directOpening.moved&&Math.abs(w.x-directOpening.x)>=6){
-      directOpening.moved=true;
+    if(can&&!knocked&&directTurnGuide&&!directTurnGuide.moved&&Math.abs(w.x-directTurnGuide.x)>=6){
+      directTurnGuide.moved=true;
       if(initialBattleView&&!previewFit&&!overview){
         initialBattleView=false;
         cameraZoom=Math.max(.72,cameraZoom);camera.manualUntil=0;
@@ -66,7 +66,7 @@ function updateMines(dt){
 function jump(){
   if(!canJumpCurrent())return;
   const w=current();
-  if(w.onGround){w.vy=JUMP;w.onGround=false;w.jumpAt=gameNow;w.jumpState=1;playSFX('jump')}
+  if(w.onGround){resumeDirectCameraOnMove();w.vy=JUMP;w.onGround=false;w.jumpAt=gameNow;w.jumpState=1;playSFX('jump')}
   else if(w.jumpState===1&&gameNow-w.jumpAt<=330){w.vy=-6.25;w.vx=-facing*2.6;w.knockTime=.4;w.jumpState=2;toast('백플립!',600);playSFX('jump')}
 }
 
