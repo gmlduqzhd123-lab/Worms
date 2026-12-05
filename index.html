@@ -2,7 +2,7 @@
 <html lang="ko" data-qr-url="https://gmlduqzhd123-lab.github.io/Worms/" data-qr-name="조준! 각도왕">
 <head>
 <meta charset="UTF-8"/>
-<meta name="wormfront-version" content="52">
+<meta name="wormfront-version" content="53">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>조준! 각도왕</title>
 <link rel="stylesheet" href="./styles/game.css">
@@ -47,7 +47,7 @@
   </div>
 
   <div id="toast"></div><div id="banner"></div>
-  <div id="targetTip"><span id="targetPrompt" role="status"></span><button type="button" id="targetCancel" class="toolBtn">목표 선택 취소</button></div>
+  <div id="targetTip"><span id="targetPrompt" role="status"></span><button type="button" id="targetConfirm" class="toolBtn" hidden>이 위치에 발사</button><button type="button" id="targetCancel" class="toolBtn">목표 선택 취소</button></div>
   <div id="sessionControls" hidden>
     <button class="audioBtn" id="pauseBtn">⏸ 일시정지</button>
     <button class="audioBtn" id="fullscreenBtn" hidden>전체 화면</button>
@@ -252,8 +252,9 @@
 <dialog id="guideDialog" class="gameDialog" aria-labelledby="guideTitle"><div class="dialogHead"><span id="guideProgress">01 / 06</span><button class="btn ghost" id="guideClose" aria-label="가이드 닫기">닫기</button></div><div id="guideArt"></div><h2 id="guideTitle"></h2><p id="guideBody"></p><p id="guideHint" class="guideHint"></p><div class="dialogActions"><button class="btn ghost" id="guidePrev">이전</button><button class="btn primary" id="guideNext">다음</button></div></dialog>
 <dialog id="historyDialog" class="gameDialog" aria-labelledby="historyTitle"><div class="dialogHead"><h2 id="historyTitle">조준! 각도왕 대전 기록</h2><button class="btn ghost" id="historyClose">닫기</button></div><p>이 브라우저에서 끝까지 한 대전을 최대 30개까지 볼 수 있어요.</p><div id="historyList"></div><div class="dialogActions"><button class="btn ghost" id="clearHistory">기록 삭제</button><button class="btn primary" id="exportHistory">기록 파일 내보내기 (JSON)</button></div></dialog>
 <dialog id="weaponDialog" class="gameDialog" aria-labelledby="weaponDialogTitle"><div class="dialogHead"><h2 id="weaponDialogTitle">무기·도구 고르기</h2><button type="button" class="btn ghost" id="weaponDialogClose">닫기</button></div><div id="weaponGroups"></div></dialog>
-<dialog id="lastDirectShotDialog" class="gameDialog" aria-labelledby="lastDirectShotTitle" aria-describedby="lastDirectShotResult lastDirectShotAngle lastDirectShotDistance lastDirectShotAdvice">
-  <h2 id="lastDirectShotTitle">지난 발</h2>
+<dialog id="lastDirectShotDialog" class="gameDialog" aria-labelledby="lastDirectShotTitle" aria-describedby="lastDirectShotContext lastDirectShotResult lastDirectShotAngle lastDirectShotDistance lastDirectShotAdvice">
+  <h2 id="lastDirectShotTitle" tabindex="-1" autofocus>지난 발</h2>
+  <p id="lastDirectShotContext"></p>
   <p id="lastDirectShotResult"></p>
   <canvas id="lastDirectShotMap" class="shortBattleMap" width="540" height="112" role="img" aria-label="지난 발의 출발점과 도착점"></canvas>
   <div class="shortBattleLegend"><span class="launchMark" id="lastDirectShotStart">출발점</span><span class="landingMark" id="lastDirectShotEnd">도착점</span><span id="lastDirectShotDirection"></span><strong id="lastDirectShotDistance"></strong></div>

@@ -203,9 +203,12 @@ function directLandingText(landing,brief=false){
   return {terrain:'땅에 떨어졌어요',bounds:'전장 밖으로 나갔어요',water:'물에 닿았어요',
     fuse:'터졌어요',range:'가장 먼 곳까지 갔어요'}[landing.event];
 }
+function directDamageText({ownHP,enemyHP}){
+  const ownDamage=Math.max(0,ownHP-teamHP(0)),enemyDamage=Math.max(0,enemyHP-teamHP(1));
+  return [ownDamage?'내 팀 체력 −'+ownDamage:'',enemyDamage?'상대 체력 −'+enemyDamage:''].filter(Boolean).join(' · ');
+}
+function directCpuResult(){return directDamageText(directCpuTurnHealth)||'두 팀 체력이 그대로예요.'}
 function describeDirectShot(shot){
-  const ownDamage=Math.max(0,shot.ownHP-teamHP(0));
-  const enemyDamage=Math.max(0,shot.enemyHP-teamHP(1));
   let result;
   if(shot.type==='airstrike'){
     const counts={terrain:0,worm:0,water:0,bounds:0,fuse:0};
@@ -213,17 +216,19 @@ function describeDirectShot(shot){
     const outcomes={terrain:'땅',worm:'봇 명중',water:'물',bounds:'전장 밖',fuse:'공중 폭발'};
     const details=Object.entries(outcomes).flatMap(([event,label])=>counts[event]?[label+' '+counts[event]+'발']:[]);
     result=[weaponNames.airstrike,shot.landings.length+'발',...details].join(' · ');
-  }else result=shot.angle+'° · 힘 '+shot.power+'% · '+directLandingText(shot.landing);
-  return result+
-    (ownDamage?' · 내 팀 체력 −'+ownDamage:'')+(enemyDamage?' · 상대 체력 −'+enemyDamage:'');
+  }else if(shot.type==='tool')result=shot.outcome;
+  else result=shot.angle+'° · 힘 '+shot.power+'% · '+directLandingText(shot.landing);
+  return [result,directDamageText(shot)].filter(Boolean).join(' · ');
 }
 function directShotNextTip(shot){
   if(shot.type==='airstrike')return '포탄이 떨어진 범위를 보고 다음 목표를 골라요.';
-  const {landing,origin,opponent,face,angle,power,weapon}=shot;
+  if(shot.type==='tool')return '';
+  const {landing,origin,opponent,face,angle,power,fixedPower}=shot;
   const {event}=landing;
   if(event==='worm')return landing.hitTeam===0?'점선 끝을 아군에서 멀리 옮겨요.':'새 자리에서도 상대 봇 가까이 조준해요.';
-  const adjustablePower=weapon!=='homing';
+  const adjustablePower=!fixedPower;
   const distancePastOpponent=opponent?(landing.x-opponent.x)*face:0;
+  if(event==='bounds'&&directExitSide(landing)==='up'&&angle>0)return '각도를 조금 낮춰 봐요.';
   if(opponent&&(opponent.x-origin.x)*face< -12)return '상대 봇이 있는 쪽으로 돌려 봐요.';
   if((event==='bounds'||distancePastOpponent>60)&&adjustablePower&&power>MIN_SHOT_POWER*100)return '지난 발보다 힘을 줄여 봐요.';
   if(event==='bounds')return landing.y<0&&angle>0?'각도를 조금 낮춰 봐요.':'각도를 바꿔 점선 끝을 전장 안에 맞춰요.';
@@ -233,10 +238,20 @@ function directShotNextTip(shot){
   if(event==='fuse')return '터질 곳을 상대 봇 가까이에 맞춰 봐요.';
   return '점선 끝을 상대 봇 가까이에 맞춰 봐요.';
 }
+function directExitSide({x,y}){
+  if(x<0)return 'left';
+  if(x>WW)return 'right';
+  return y<0?'up':'down';
+}
+function directHistoryTitle(shot){
+  return shot.type==='tool'?'지난 행동':shot.type==='airstrike'||shot.firstShot?'지난 공격':'지난 발';
+}
 function renderDirectShotMap(shot){
-  const airstrike=shot.type==='airstrike',start=airstrike?shot.target:shot.origin;
-  const landings=airstrike?shot.landings:[shot.landing];
-  const points=[start,...landings],xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const airstrike=shot.type==='airstrike',tool=shot.type==='tool';
+  const shots=shot.firstShot?[shot.firstShot,shot]:[shot];
+  const starts=airstrike?[shot.target]:shots.map(s=>s.origin);
+  const landings=airstrike?shot.landings:shots.map(s=>s.landing);
+  const points=[...starts,...landings],xs=points.map(p=>p.x),ys=points.map(p=>p.y);
   const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
   const map=document.getElementById('lastDirectShotMap');
   const pen=map.getContext('2d'),{width,height}=map;
@@ -248,19 +263,23 @@ function renderDirectShotMap(shot){
   pen.fillStyle='#16516c';pen.fillRect(0,water,width,height-water);
   pen.save();pen.translate(offsetX,offsetY);pen.scale(scale,scale);pen.drawImage(terrain,0,0);pen.restore();
 
-  const startX=offsetX+start.x*scale,startY=offsetY+start.y*scale;
-  if(airstrike){
-    pen.fillStyle='#85edc8';pen.fillRect(startX-5,startY-5,10,10);
-  }else{
-    const tip=startX+shot.face*18;
-    pen.strokeStyle='#ffad9c';pen.lineWidth=2;pen.beginPath();
-    pen.moveTo(startX,startY);pen.lineTo(tip,startY);
-    pen.lineTo(tip-shot.face*5,startY-4);pen.moveTo(tip,startY);pen.lineTo(tip-shot.face*5,startY+4);pen.stroke();
-    pen.fillStyle='#ffad9c';pen.beginPath();pen.arc(startX,startY,5,0,Math.PI*2);pen.fill();
+  for(const [index,start] of starts.entries()){
+    const x=offsetX+start.x*scale,y=offsetY+start.y*scale;
+    if(airstrike){
+      pen.fillStyle='#85edc8';pen.fillRect(x-5,y-5,10,10);
+      continue;
+    }
+    if(!tool){
+      const face=shots[index].face,tip=x+face*18;
+      pen.strokeStyle='#ffad9c';pen.lineWidth=2;pen.beginPath();
+      pen.moveTo(x,y);pen.lineTo(tip,y);
+      pen.lineTo(tip-face*5,y-4);pen.moveTo(tip,y);pen.lineTo(tip-face*5,y+4);pen.stroke();
+    }
+    pen.fillStyle='#ffad9c';pen.beginPath();pen.arc(x,y,5,0,Math.PI*2);pen.fill();
   }
 
   pen.strokeStyle='#ffe49b';pen.lineWidth=2.5;
-  for(const landing of landings){
+  for(const [index,landing] of landings.entries()){
     const x=offsetX+landing.x*scale,y=offsetY+landing.y*scale;
     pen.beginPath();
     if(landing.event==='bounds'){
@@ -272,22 +291,29 @@ function renderDirectShotMap(shot){
       pen.lineTo(x,y+size);pen.lineTo(x-size,y);pen.closePath();
     }
     pen.stroke();
+    if(shot.firstShot){
+      pen.font='bold 12px system-ui';pen.textAlign='center';pen.fillStyle='#ffe49b';
+      pen.fillText(String(index+1),x+(index===0?-11:11),y-9);
+    }
   }
   const startLabel=document.getElementById('lastDirectShotStart');
-  setHUDText(startLabel,airstrike?'고른 목표':'출발점');
+  setHUDText(startLabel,airstrike?'고른 목표':tool?'사용한 자리':'출발점');
   startLabel.classList.toggle('launchMark',!airstrike);
   startLabel.classList.toggle('targetMark',airstrike);
   const landing=shot.landing,outside=landing?.event==='bounds';
   const endLabel=document.getElementById('lastDirectShotEnd');
-  setHUDText(endLabel,airstrike?'실제 도착점':outside?'도착점 · 전장 밖':landing.event==='water'?'도착점 · 물':'도착점');
-  endLabel.classList.toggle('boundaryMark',outside);
+  setHUDText(endLabel,airstrike?'실제 도착점':tool?'작동한 자리':shot.firstShot?'1·2발 도착점':outside?'도착점 · 전장 밖':landing.event==='water'?'도착점 · 물':'도착점');
+  endLabel.classList.toggle('boundaryMark',!!outside&&!shot.firstShot);
   const direction=document.getElementById('lastDirectShotDirection'),distance=document.getElementById('lastDirectShotDistance');
   const facingText=shot.face<0?'왼쪽 발사':'오른쪽 발사';
-  setHUDFlag(direction,'hidden',airstrike);
-  setHUDFlag(distance,'hidden',airstrike);
-  setHUDText(direction,airstrike?'':facingText);
-  setHUDText(distance,airstrike?'':'가로 거리 '+cells(Math.abs(landing.x-start.x)/10));
+  const showDistance=!airstrike&&!tool;
+  setHUDFlag(direction,'hidden',!showDistance||!!shot.firstShot);
+  setHUDFlag(distance,'hidden',!showDistance);
+  setHUDText(direction,showDistance&&!shot.firstShot?facingText:'');
+  const distances=showDistance?shots.map(s=>cells(Math.abs(s.landing.x-s.origin.x)/10)):[];
+  setHUDText(distance,shot.firstShot?'가로 거리 ① '+distances[0]+' · ② '+distances[1]:showDistance?'가로 거리 '+distances[0]:'');
   setHUDAttribute(map,'aria-label',airstrike?'별똥지원에서 고른 목표와 포탄 '+landings.length+'발의 실제 도착점':
+    tool?weaponNames[shot.weapon]+'을 사용한 자리와 작동한 자리':shot.firstShot?'확산포 첫 발과 두 번째 발의 출발점과 도착점':
     '지난 발의 출발점과 도착점 · '+facingText+' · '+directLandingText(landing));
 }
 function directWeaponHint(){
@@ -297,7 +323,7 @@ function directWeaponHint(){
     case '두 번째 발':return '두 번째 발을 한 번 눌러요.';
     case '줄 걸기':return '땅을 향해 조준하고 줄 걸기를 한 번 눌러요.';
     case '줄 놓기':return '줄 놓기를 누르면 내려와요.';
-    case '비행 끝내기':return '착지할 때 비행 끝내기를 눌러요.';
+    case '비행 끝내기':return jetFuel<=1?'연료가 얼마 안 남았어요. 착지해요.':'착지할 때 비행 끝내기를 눌러요.';
     default:return weaponUses[selected]||'';
   }
 }
@@ -316,6 +342,7 @@ function directDestinationOffscreen(trace){
 }
 function directBattleHint(phase,trace=null){
   if(!isDirectCpuBattle()||!started||paused||gameOver||orientationBlocked)return '';
+  if(isCPU()&&turnUsedWeapon&&directCpuTurnHealth&&phase.id==='resolve'&&phase.text!=='공격 진행 중')return directCpuResult();
   const shot=directShot,landing=finalDirectLanding(shot);
   const playerAiming=!isCPU()&&phase.id==='aim';
   const finishingSoon=turnLeft<=DIRECT_RELEASE_WARNING_SECONDS;
@@ -324,7 +351,7 @@ function directBattleHint(phase,trace=null){
     const result=describeDirectShot(shot).replace(/\.$/,'');
     return (finishingSoon?'곧 차례가 끝나요. ':'')+'첫 발 · '+result+' · 두 번째 발을 눌러요.';
   }
-  if(landing&&(!playerAiming||!overview)&&(['resolve','retreat'].includes(phase.id)||gameNow-landing.at<3000)){
+  if(landing&&(!playerAiming||!overview)&&(['resolve','retreat'].includes(phase.id)||shot.type!=='tool'&&gameNow-landing.at<3000)){
     return shot.result??describeDirectShot(shot);
   }
   if(overview&&playerAiming)return finishingSoon?'곧 차례가 끝나요. 내 봇으로 돌아가 조준해요.':
@@ -358,6 +385,7 @@ function directBattleHint(phase,trace=null){
   if(!startGuide){
     if(!lastDirectShot||gameNow-turnStart>=5500)return '';
     const tip=directShotNextTip(lastDirectShot);
+    if(lastDirectShot.type==='tool')return '지난 행동 · '+weaponNames[lastDirectShot.weapon];
     return lastDirectShot.type==='airstrike'?tip:'지난 발 · '+directLandingText(lastDirectShot.landing,true)+' · '+tip;
   }
   const touch=isMobileDevice(),fire=touch?'발사 버튼을':'스페이스바를';

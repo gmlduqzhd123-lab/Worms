@@ -5,7 +5,7 @@ const pass=name=>tests.push({name,pass:true});
 const server=http.createServer((req,res)=>{const file=path.resolve(root,new URL(req.url,'http://local').pathname.slice(1)||'index.html');if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}res.setHeader('Content-Type',require('./mime.cjs')(file));res.end(fs.readFileSync(file))});
 async function fixture(page){await page.evaluate(()=>{
  clearInput();wormIntro=null;started=true;paused=false;gameOver=false;mode='pvp';activeTeam=0;activeIdx=[0,0];turnWorm=null;turnEnding=false;attackCommitted=false;turnLocked=false;retreatUntil=0;deploymentRetreatUntil=0;combatTasks=[];pendingEmissions=0;settledSince=null;
- directTurnGuide=null;directShot=null;lastDirectShot=null;directTurnNotice=null;lastDirectTimeoutTurn=0;turnUsedWeapon=false;
+ playerWeapon='bazooka';directTurnGuide=null;directShot=null;lastDirectShot=null;directTurnNotice=null;lastDirectTimeoutTurn=0;directCpuTurnHealth=null;turnUsedWeapon=false;
  projectiles=[];walkers=[];mines=[];crates=[];girders=[];rope=null;jetpack=false;particles=[];explosions=[];damageLabels=[];injuredWorms=[];shotFocus=null;injuryZoom=null;selected='bazooka';targetMode=null;targetPoint=null;shotgunRemain=0;aim=0;facing=1;wind=0;sudden=false;
  WW=2600;WH=900;waterY=780;terrain.width=WW;terrain.height=WH;tctx.clearRect(0,0,WW,WH);tctx.fillStyle='#527d3b';tctx.fillRect(0,500,WW,400);refreshTerrainCollision();
  teams.forEach((t,i)=>{t.ammo={...defaultAmmo};t.worms=[{team:i,idx:0,name:i?'NPC1':'내캐릭1',x:i?600:300,y:491,vx:0,vy:0,r:9,hp:100,alive:true,onGround:true,hurt:0}]});turnWorm=current();turnSec=120;turnStart=gameNow;turnNo=1;cameraZoom=1;initialBattleView=false;overview=false;previewFit=false;shotPreviewCache=null;camera.x=0;camera.y=160;camera.manualUntil=Infinity;ui.overlay.style.display='none';ui.toast.classList.remove('show');updateHUD();
@@ -24,7 +24,8 @@ async function verifyCpuTurns(page){
        unsettled:combatUnsettled(),presenting:presentationPending(),at:gameNow
      };
    }
-   return {initial,fired,handoff,nextTeam:activeTeam,nextWeapon:selected,gap:handoff&&turnStart-handoff.at};
+   return {initial,fired,handoff,nextTeam:activeTeam,nextWeapon:selected,gap:handoff&&turnStart-handoff.at,
+     result:directTurnNotice?.text};
  });
  assert.equal(attack.initial,5);
  assert.ok(attack.fired>0&&attack.fired<5000,JSON.stringify(attack));
@@ -32,6 +33,7 @@ async function verifyCpuTurns(page){
  assert.equal(attack.handoff.presenting,false);
  assert.equal(attack.nextTeam,0);
  assert.equal(attack.nextWeapon,'shotgun');
+ assert.match(attack.result,/컴퓨터 결과 · (내 팀 체력|상대 체력|두 팀 체력)/);
  assert.ok(attack.gap>=0&&attack.gap<=17,JSON.stringify(attack));
  pass('CPU fires within five seconds and hands back control with the chosen player weapon');
 
@@ -136,7 +138,15 @@ async function verifyAirstrikeReport(page){
    for(const [x,y] of [[-30,250],[WW,250],[500,-1],[500,WH],[NaN,250]])useTarget(x,y);
    const rejected={ammo:teams[0].ammo.airstrike,targetMode,used:turnUsedWeapon,emissions:pendingEmissions,report:directShot};
    const warning=document.getElementById('targetPrompt').textContent;
+   useTarget(280,475);
+   const forecast=getAirstrikeForecast();
+   const staged={ammo:teams[0].ammo.airstrike,used:turnUsedWeapon,emissions:pendingEmissions,
+     ally:forecast.ally,count:forecast.landings.length,confirm:!document.getElementById('targetConfirm').hidden};
+   cancelTargetSelection();
+   const cancelled={ammo:teams[0].ammo.airstrike,targetMode,point:targetPoint};
+   fireStart();
    useTarget(1200,475);
+   confirmAirstrike();
    const step=()=>{gameNow+=FIXED_DT*1000;update(FIXED_DT,gameNow)};
    for(let i=0;i<900&&!isCPU();i++)step();
    cancelCombat(aiTimer);nextTurn(0);step();
@@ -147,12 +157,15 @@ async function verifyAirstrikeReport(page){
    const dialogResult={title:document.getElementById('lastDirectShotTitle').textContent,
      angle:document.getElementById('lastDirectShotAngle').hidden,distance:document.getElementById('lastDirectShotDistance').hidden};
    dialog.close();
-   return {rejected,warning,ammo:teams[0].ammo.airstrike,replaced:record!==previous,record,dialogResult,
+   return {rejected,warning,staged,cancelled,ammo:teams[0].ammo.airstrike,replaced:record!==previous,record,dialogResult,
      label:map.getAttribute('aria-label')};
  });
  assert.deepEqual(result.rejected,{ammo:1,targetMode:'airstrike',used:false,emissions:0,report:null});
  assert.match(result.warning,/전장 안.*다시 골라요/);
  pass('An out-of-world airstrike target keeps the charge and the active targeting state');
+ assert.deepEqual(result.staged,{ammo:1,used:false,emissions:0,ally:true,count:7,confirm:true});
+ assert.deepEqual(result.cancelled,{ammo:1,targetMode:null,point:null});
+ pass('An airstrike previews seven arrivals and friendly risk without spending a round until confirmed');
  assert.equal(result.ammo,0);
  assert.equal(result.replaced,true);
  assert.equal(result.record.type,'airstrike');
@@ -163,6 +176,39 @@ async function verifyAirstrikeReport(page){
  assert.deepEqual(result.dialogResult,{title:'지난 공격',angle:true,distance:true});
  assert.match(result.label,/포탄 7발의 실제 도착점/);
  pass('An airstrike replaces the previous shot and maps the selected target and all seven landings');
+}
+async function verifyInplayRecords(page){
+ await fixture(page);
+ const result=await page.evaluate(()=>{
+   mode='cpu';selected='shotgun';aim=-30;shotgunRemain=2;shootShotgun(current(),.35);
+   aim=-60;shootShotgun(current(),1);updateHUD();
+   const exit=document.getElementById('directExitMark').textContent;
+   const during=canEndCurrentTurn(),tip=directShotNextTip(directShot);
+   const step=()=>{gameNow+=FIXED_DT*1000;update(FIXED_DT,gameNow)};
+   for(let i=0;i<400&&retreatUntil<=gameNow;i++)step();
+   const after=canEndCurrentTurn(),whileRetreating=retreatUntil>gameNow;
+   requestPlayerEndTurn();step();
+   const goneToCpu=isCPU(),shot=lastDirectShot;
+   cancelCombat(aiTimer);nextTurn(0);step();
+   selectWeapon('drill');dropDrill();
+   for(let i=0;i<700&&!canEndCurrentTurn();i++)step();
+   requestPlayerEndTurn();step();
+   return {exit,tip,during,after,whileRetreating,goneToCpu,shot,drill:lastDirectShot};
+ });
+ assert.equal(result.exit,'↑');
+ assert.equal(result.tip,'각도를 조금 낮춰 봐요.');
+ assert.equal(result.during,false);
+ assert.equal(result.after,true);
+ assert.equal(result.whileRetreating,true);
+ assert.equal(result.goneToCpu,true);
+ assert.equal(result.shot.firstShot.angle,30);
+ assert.equal(result.shot.angle,60);
+ assert.equal(result.shot.fixedPower,true);
+ assert.equal(result.drill.weapon,'drill');
+ assert.equal(result.drill.turn,3);
+ assert.match(result.drill.result,/회전말뚝이 땅을 파고 내려갔어요/);
+ pass('Vertical exits and fixed-power guidance match the shot and a settled retreat can end early');
+ pass('Both shotgun rounds survive handoff, and the next tool replaces the older record');
 }
 async function verifyBlastForecast(page){
  await fixture(page);
@@ -208,6 +254,7 @@ async function verifyBlastForecast(page){
  await verifyCpuTurns(page);
  await verifyDirectShotFeedback(page);
  await verifyAirstrikeReport(page);
+ await verifyInplayRecords(page);
  await verifyTimeoutRetry(page);
  await verifyBlastForecast(page);
  const rejectCases=[['owner',300,491],['enemy',600,491],['terrain',900,520],['terrain at edge',950,495],['left bounds',20,300],['right bounds',2590,300],['water',900,770],['top bounds',900,20],['NaN',NaN,300],['Infinity',Infinity,300]];

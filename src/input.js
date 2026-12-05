@@ -46,10 +46,10 @@ addEventListener('keydown',e=>{
     else if(targetMode)cancelTargetSelection();
     else setPaused(!paused);
   }
-  if(e.key==='Enter'&&canEndCurrentTurn()&&(!isDirectCpuBattle()||turnNo>1)){
+  if(e.key==='Enter'&&canEndCurrentTurn()&&(!isDirectCpuBattle()||turnNo>1||turnUsedWeapon)){
     e.preventDefault();requestPlayerEndTurn();
   }
-  if(e.key==='c'||e.key==='C')followWorm();if(e.key==='m'||e.key==='M')toggleOverview();if(e.key==='+'||e.key==='=')setCameraZoom(cameraZoom*1.2);if(e.key==='-')setCameraZoom(cameraZoom/1.2);
+  if(e.key==='c'||e.key==='C')followBattleCamera();if(e.key==='m'||e.key==='M')toggleOverview();if(e.key==='+'||e.key==='=')setCameraZoom(cameraZoom*1.2);if(e.key==='-')setCameraZoom(cameraZoom/1.2);
   if(['1','2','3','4','5','6','7','8','9'].includes(e.key))selectWeapon(['bazooka','grenade','shotgun','banana','sacred','cluster','homing','mortar','airstrike'][+e.key-1])
 });
 addEventListener('blur',()=>{if(started&&!gameOver)setPaused(true);else clearInput()});
@@ -110,9 +110,10 @@ function bindChargeButton(button,activate){
     activate();
   });
 }
-bindChargeButton(document.getElementById('followBtn'),followWorm);
+bindChargeButton(document.getElementById('followBtn'),followBattleCamera);
 document.getElementById('endTurnBtn').addEventListener('click',requestPlayerEndTurn);
 document.getElementById('targetCancel').addEventListener('click',cancelTargetSelection);
+document.getElementById('targetConfirm').addEventListener('click',confirmAirstrike);
 
 document.querySelectorAll('.weapon').forEach(b=>b.addEventListener('click',()=>{playSFX('click');selectWeapon(b.dataset.w)}));
 document.getElementById('pauseBtn').addEventListener('click',()=>setPaused(!paused));
@@ -186,14 +187,21 @@ const lastDirectShotDialog=document.getElementById('lastDirectShotDialog');
 const lastDirectShotReuse=document.getElementById('lastDirectShotReuse');
 hud.lastDirectShotBtn.addEventListener('click',()=>{
   if(hud.lastDirectShotBtn.disabled||!lastDirectShot)return;
-  const airstrike=lastDirectShot.type==='airstrike',angle=document.getElementById('lastDirectShotAngle');
-  document.getElementById('lastDirectShotTitle').textContent=airstrike?'지난 공격':'지난 발';
-  document.getElementById('lastDirectShotResult').textContent=lastDirectShot.result;
-  document.getElementById('lastDirectShotAdvice').textContent=directShotNextTip(lastDirectShot);
-  angle.hidden=airstrike;
-  angle.textContent=airstrike?'':'이번 차례 · '+current().name+' · 현재 각도 '+Math.round(-aim)+'°';
-  lastDirectShotReuse.hidden=airstrike||!Number.isFinite(lastDirectShot.angle)||!canShowAimGuide();
-  if(!lastDirectShotReuse.hidden)lastDirectShotReuse.textContent='지난 각도 '+lastDirectShot.angle+'°로 맞추기';
+  const shot=lastDirectShot,hasAngle=Number.isFinite(shot.angle);
+  const angle=document.getElementById('lastDirectShotAngle'),advice=document.getElementById('lastDirectShotAdvice');
+  document.getElementById('lastDirectShotTitle').textContent=directHistoryTitle(shot);
+  document.getElementById('lastDirectShotContext').textContent='내 '+Math.ceil(shot.turn/2)+'번째 차례 · '+weaponNames[shot.weapon];
+  document.getElementById('lastDirectShotResult').textContent=shot.firstShot
+    ?'첫 발 · '+shot.firstShot.result+'\n두 번째 발 · '+shot.result:shot.result;
+  advice.textContent=directShotNextTip(shot);
+  advice.hidden=!advice.textContent;
+  angle.hidden=!hasAngle;
+  angle.textContent=hasAngle?'이번 차례 · '+current().name+' · 현재 각도 '+Math.round(-aim)+'°':'';
+  lastDirectShotReuse.hidden=!hasAngle||!canShowAimGuide();
+  if(!lastDirectShotReuse.hidden){
+    const label=shot.firstShot?'두 번째 발 각도 ':'지난 각도 ';
+    lastDirectShotReuse.textContent=label+shot.angle+'°로 맞추기';
+  }
   lastDirectShotDialog.returnValue='';
   openGameDialog(lastDirectShotDialog);
 });

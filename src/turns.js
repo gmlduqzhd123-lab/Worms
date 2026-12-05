@@ -53,7 +53,12 @@ function canMoveCurrent(){
 }
 function canJumpCurrent(){return !practice&&canMoveCurrent()&&!rope&&!jetpack}
 function canAimCurrent(){return canPlayerAct()&&!isDirectOverview()&&!turnLocked&&!projectiles.length&&!walkers.length&&retreatUntil<=gameNow}
-function canEndCurrentTurn(){return !practice&&canAimCurrent()&&!charging&&!firstBattleReleaseUntil}
+function canEndCurrentTurn(){
+  if(practice||charging||jetpack||firstBattleReleaseUntil)return false;
+  if(canAimCurrent())return true;
+  return isDirectCpuBattle()&&canPlayerAct()&&!overview&&!turnLocked&&retreatUntil>gameNow&&
+    !combatUnsettled()&&!presentationPending();
+}
 function requestPlayerEndTurn(){
   if(!canEndCurrentTurn())return;
   if(!(pairedLessonBattle?pairTurnFired:turnUsedWeapon))openPairSkipWarning();
@@ -199,6 +204,7 @@ function beginTurn(startingFace=null,startingAngle=null){
   turnWorm=null;turnEnding=false;attackCommitted=false;turnUsedWeapon=false;clearInput();turnLocked=false;charging=false;retreatUntil=0;targetMode=null;targetPoint=null;rope=null;jetpack=false;jetFuel=0;shotgunRemain=0;
   firstBattleNeedsReady=beginnerBattle&&turnNo===1;
   directShot=null;
+  directCpuTurnHealth=isDirectCpuBattle()&&isCPU()?{ownHP:teamHP(0),enemyHP:teamHP(1)}:null;
   const directPlayer=isDirectCpuBattle()&&!isCPU();
   if(directPlayer){
     selected=hasAmmo(playerWeapon)?playerWeapon:'bazooka';
@@ -255,7 +261,7 @@ function recordPairShot(weapon,angle,power,origin,direction){
 function returnToStart(){
   practice=null;
   directTurnGuide=null;directAimDetailed=false;directShot=null;lastDirectShot=null;directTurnNotice=null;
-  directDirectionNotice=null;lastDirectTimeoutTurn=0;
+  directDirectionNotice=null;lastDirectTimeoutTurn=0;directCpuTurnHealth=null;
   beginnerBattle=false;firstBattleNeedsReady=false;firstBattleTimeUp=false;firstBattleReleaseUntil=0;
   firstBattleComparison=null;firstBattleSetup=null;firstBattleSessionId=null;firstBattlePreviewPower=null;
   pairedLessonBattle=false;
@@ -277,6 +283,7 @@ function returnToStart(){
 }
 function nextTurn(delay=900){
   if(turnEnding||gameOver||wormIntro||practice||pairNeedsReady||firstBattleNeedsReady||firstBattleTimeUp)return;
+  if(jetpack&&directShot?.weapon==='jetpack')finishDirectTool(directShot,'차례가 끝나 비행을 마쳤어요.',current());
   if(combatUnsettled()||presentationPending()){commitAttack(0,false);return}
   if(beginnerBattle&&activeTeam===0&&!turnUsedWeapon&&!firstBattleSkipReason)firstBattleSkipReason='manual';
   cpuWalk=null;cpuStatus='';turnEnding=true;turnLocked=true;clearInput();rope=null;jetpack=false;finishTarget();
@@ -290,6 +297,9 @@ function nextTurn(delay=900){
         renderDirectShotMap(lastDirectShot);
       }
       if(isCPU()&&!turnUsedWeapon)announceDirectTurn('컴퓨터가 이번 차례를 넘겼어요.');
+      if(isCPU()&&turnUsedWeapon&&directCpuTurnHealth&&lastDirectTimeoutTurn!==turnNo-1){
+        announceDirectTurn('컴퓨터 결과 · '+directCpuResult());
+      }
     }
     activeIdx[activeTeam]=(activeIdx[activeTeam]+1)%teams[activeTeam].worms.length;activeTeam=1-activeTeam;beginTurn()
   };

@@ -90,10 +90,10 @@ let browser;
  await check('Mortar preserves 4 child projectiles',"resetCheck();projectiles=[{type:'mortar',x:500,y:200,vx:0,vy:0,r:5,life:0}];commitAttack();stepCheck(1/60);projectiles.length===4");
  await check('Shotgun second shot enters retreat',"resetCheck();selected='shotgun';fireStart();fireEnd();const first=shotgunRemain;fireStart();stepCheck(3.4);first===1&&shotgunRemain===0&&retreatUntil>gameNow");
  await check('Girder landing permits jump',"resetCheck();girders=[{x:100,y:420,w:110,h:10}];turnWorm.y=405;turnWorm.vy=1;wormStep(turnWorm,1/60);const landed=turnWorm.onGround;jump();landed&&turnWorm.vy<0");
- await check('Pause freezes combat clock and queued airstrike',"resetCheck();selected='airstrike';fireStart();useTarget(1400,491);const at=gameNow;setPaused(true);stepCheck(10);const stopped=gameNow===at&&pendingEmissions===7&&projectiles.length===0;setPaused(false);stepCheck(.15);stopped&&pendingEmissions<7");
+ await check('Pause freezes combat clock and queued airstrike',"resetCheck();selected='airstrike';fireStart();useTarget(1400,491);confirmAirstrike();const at=gameNow;setPaused(true);stepCheck(10);const stopped=gameNow===at&&pendingEmissions===7&&projectiles.length===0;setPaused(false);stepCheck(.15);stopped&&pendingEmissions<7");
  await check('Dynamite keeps original team until explosion',"resetCheck();selected='dynamite';fireStart();stepCheck(2.7);activeTeam===0&&projectiles.some(p=>p.type==='dynamite')&&turnLocked");
  await check('Death keeps original active worm during attack',"resetCheck();const actor=turnWorm;actor.alive=false;commitAttack();projectiles=[{type:'grenade',x:500,y:200,vx:0,vy:0,r:5,life:1}];stepCheck(.2);current()===actor&&activeTeam===0");
- await check('Restart cancels delayed airstrike emissions',"resetCheck();selected='airstrike';fireStart();useTarget(1400,491);startGame();stepCheck(.8);pendingEmissions===0&&projectiles.length===0");
+ await check('Restart cancels delayed airstrike emissions',"resetCheck();selected='airstrike';fireStart();useTarget(1400,491);confirmAirstrike();startGame();stepCheck(.8);pendingEmissions===0&&projectiles.length===0");
  await check('Victory waits for attack resolution',"resetCheck();teams[1].worms.forEach(w=>{w.alive=false;w.hp=0});commitAttack();stepCheck(1/60);const waiting=!gameOver;stepCheck(.4);waiting&&gameOver");
  await check('Collision cache matches alpha over all pixels after terrain generation',"resetCheck();generateTerrain();const alpha=tctx.getImageData(0,0,WW,WH).data;terrainCollision.every((v,i)=>v===(alpha[i*4+3]>40?1:0))");
  await check('Collision cache matches alpha after boundary and overlapping craters',"resetCheck();carve(1,510,70);carve(60,530,50);carve(2599,895,30);carve(-100,-100,10);const alpha=tctx.getImageData(0,0,WW,WH).data;terrainCollision.every((v,i)=>v===(alpha[i*4+3]>40?1:0))");
@@ -132,7 +132,7 @@ let browser;
  fireStart();
  if(charging)fireEnd();
  if(selected==='shotgun')fireStart();
- if(targetMode)useTarget(500,420);
+ if(targetMode){useTarget(500,420);if(targetMode==='airstrike')confirmAirstrike()}
  if(selected==='rope'){fireStart();nextTurn(0)}
  if(selected==='jetpack')fireStart();
  stepCheck(25);turnNo>=2&&!gameOver`)}

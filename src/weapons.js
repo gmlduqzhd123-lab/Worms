@@ -1,6 +1,6 @@
 'use strict';
 
-function canSelectWeapon(){return !practice&&!beginnerBattle&&canAimCurrent()&&!charging&&shotgunRemain===0}
+function canSelectWeapon(){return !practice&&!beginnerBattle&&canAimCurrent()&&!charging&&!jetpack&&shotgunRemain===0}
 function selectWeapon(id){
   if(!canSelectWeapon()||!canUseWeapon(id))return;
   selected=id;
@@ -102,14 +102,27 @@ function createBallistic(type,w,pwr,ang,face,target=null){
 }
 function startDirectAttack(w,attack){
   if(!isDirectCpuBattle()||w.team!==0)return null;
-  directShot={...attack,ownHP:teamHP(0),enemyHP:teamHP(1)};
+  directShot={...attack,turn:turnNo,ownHP:teamHP(0),enemyHP:teamHP(1)};
   return directShot;
 }
 function startDirectShot(w,ang,power,origin,face,weapon){
   if(!isDirectCpuBattle()||w.team!==0)return null;
   const opponent=nearestEnemy(w,face)??nearestEnemy(w);
-  return startDirectAttack(w,{weapon,angle:Math.round(-ang),power:Math.round(power*100),
-    origin:{x:origin.x,y:origin.y},face,opponent:opponent?{x:opponent.x,y:opponent.y}:null,landing:null});
+  const firstShot=weapon==='shotgun'&&shotgunRemain===1&&directShot?.weapon==='shotgun'?directShot:null;
+  if(firstShot)firstShot.result??=describeDirectShot(firstShot);
+  return startDirectAttack(w,{weapon,angle:Math.round(-ang),power:Math.round(power*100),firstShot,
+    origin:{x:origin.x,y:origin.y},face,opponent:opponent?{x:opponent.x,y:opponent.y}:null,landing:null,
+    fixedPower:weapon==='homing'||weapon==='shotgun'&&shotgunRemain===1});
+}
+function startDirectTool(w,weapon,outcome,where=null){
+  const report=startDirectAttack(w,{type:'tool',weapon,outcome,origin:{x:w.x,y:w.y},landing:null});
+  if(where)finishDirectTool(report,outcome,where);
+  return report;
+}
+function finishDirectTool(report,outcome,where){
+  if(!report)return;
+  report.outcome=outcome;
+  markDirectLanding(report,where.x,where.y,'tool');
 }
 function markDirectLanding(shot,x,y,event,hitTeam=null){
   if(!shot)return;
@@ -209,36 +222,62 @@ function shootShotgun(w,pwr){
   if(shotgunRemain>0){toast('확산포 한 발 남았어요.',1400);updateHUD()}else startRetreat(2.6);
 }
 function placeMine(){
-  if(!hasAmmo('mine')){toast('감응타일이 없습니다');return}const w=current();spend('mine');mines.push({x:w.x+facing*15,y:w.y+4,armed:true,armAt:gameNow+1800,timer:0,owner:activeTeam});playSFX('place');beginDeploymentRetreat(2.5);updateHUD()
+  if(!hasAmmo('mine')){toast('감응타일이 없습니다');return}
+  const w=current(),mine={x:w.x+facing*15,y:w.y+4,armed:true,armAt:gameNow+1800,timer:0,owner:activeTeam};
+  startDirectTool(w,'mine','감응타일을 설치했어요.',mine);
+  spend('mine');mines.push(mine);playSFX('place');beginDeploymentRetreat(2.5);updateHUD();
 }
 function placeDynamite(){
   if(!hasAmmo('dynamite')){toast('시간큐브가 없습니다');return}const w=current();spend('dynamite');
-  projectiles.push({type:'dynamite',x:w.x+facing*13,y:w.y+3,vx:0,vy:0,r:6,life:3,bounce:0,owner:w});playSFX('place');toast('3… 2… 1…');beginDeploymentRetreat(3);updateHUD()
+  const directReport=startDirectTool(w,'dynamite','시간큐브를 설치했어요.');
+  projectiles.push({type:'dynamite',x:w.x+facing*13,y:w.y+3,vx:0,vy:0,r:6,life:3,bounce:0,owner:w,directReport});playSFX('place');toast('3… 2… 1…');beginDeploymentRetreat(3);updateHUD()
 }
 function meleeBat(){
   const w=current(),targets=teams[1-activeTeam].worms.filter(o=>o.alive&&dist(w.x,w.y,o.x,o.y)<45);
   if(!targets.length){toast('공격 범위에 상대가 없습니다');return}const o=targets.sort((a,b)=>dist(w.x,w.y,a.x,a.y)-dist(w.x,w.y,b.x,b.y))[0];
+  startDirectTool(w,'bat','상대 봇을 밀어냈어요.',o);
   damage(o,30,facing*6,-5);burst(o.x,o.y,'#ffe2a3',8);playSFX('melee');startRetreat(2.4)
 }
 function firePunch(){
   if(!hasAmmo('punch')){toast('탄약이 없습니다');return}const w=current(),targets=teams[1-activeTeam].worms.filter(o=>o.alive&&Math.abs(o.x-w.x)<42&&o.y<w.y+18&&o.y>w.y-70);
-  if(!targets.length){toast('공격 범위에 상대가 없습니다');return}spend('punch');const o=targets[0];damage(o,35,facing*2,-7);burst(o.x,o.y,'#ff9b4d',12);playSFX('punch');startRetreat(2.4);updateHUD()
+  if(!targets.length){toast('공격 범위에 상대가 없습니다');return}
+  const o=targets[0];startDirectTool(w,'punch','상대 봇을 위로 띄웠어요.',o);
+  spend('punch');damage(o,35,facing*2,-7);burst(o.x,o.y,'#ff9b4d',12);playSFX('punch');startRetreat(2.4);updateHUD();
 }
 function releaseSheep(){
-  if(!hasAmmo('sheep')){toast('태엽수레가 없습니다');return}const w=current();spend('sheep');playSFX('sheep');walkers.push({type:'sheep',x:w.x+facing*16,y:w.y,vx:facing*1.65,vy:0,life:7,team:activeTeam});commitAttack();updateHUD()
+  if(!hasAmmo('sheep')){toast('태엽수레가 없습니다');return}
+  const w=current(),directReport=startDirectTool(w,'sheep','태엽수레가 달려갔어요.');
+  spend('sheep');playSFX('sheep');walkers.push({type:'sheep',x:w.x+facing*16,y:w.y,vx:facing*1.65,vy:0,life:7,team:activeTeam,directReport});commitAttack();updateHUD();
 }
 function dropDrill(){
-  if(!hasAmmo('drill')){toast('드릴이 없습니다');return}const w=current();spend('drill');playSFX('drill');projectiles.push({type:'drill',x:w.x,y:w.y+14,vx:0,vy:3,r:5,life:4,owner:w});commitAttack();updateHUD()
+  if(!hasAmmo('drill')){toast('드릴이 없습니다');return}
+  const w=current(),directReport=startDirectTool(w,'drill','회전말뚝을 사용했어요.');
+  spend('drill');playSFX('drill');projectiles.push({type:'drill',x:w.x,y:w.y+14,vx:0,vy:3,r:5,life:4,owner:w,directReport});commitAttack();updateHUD();
 }
 function toggleJetpack(){
   const w=current();if(!w)return;
-  if(jetpack){jetpack=false;playSFX('jetpackStop');toast('쌍날개팩 종료');startRetreat(2.2);return}
-  if(!hasAmmo('jetpack')){toast('쌍날개팩이 없습니다');return}spend('jetpack');jetpack=true;jetFuel=5;playSFX('jetpack');toast('쌍날개팩: A/D 이동 · W 상승 · S 하강',1700);updateHUD()
+  if(jetpack){endJetpack(w,false);return}
+  if(!hasAmmo('jetpack')){toast('쌍날개팩이 없습니다');return}
+  startDirectTool(w,'jetpack','쌍날개팩으로 이동했어요.',w);
+  spend('jetpack');jetpack=true;jetFuel=5;playSFX('jetpack');
+  if(!isMobileDevice())toast('쌍날개팩: A/D 이동 · W 상승 · S 하강',1700);
+  updateHUD();
+}
+function endJetpack(w,outOfFuel){
+  const message=outOfFuel?'연료를 다 써서 비행을 마쳤어요.':'비행을 마쳤어요.';
+  if(directShot?.weapon==='jetpack')finishDirectTool(directShot,message,w);
+  jetpack=false;jetFuel=0;playSFX('jetpackStop');toast(message);startRetreat(outOfFuel?2:2.2);updateHUD();
 }
 function toggleRope(){
-  const w=current();if(!w)return;if(rope){rope=null;w.knockTime=.45;playSFX('ropeRelease');toast('로프 해제');return}
+  const w=current();if(!w)return;
+  if(rope){
+    if(directShot?.weapon==='rope')finishDirectTool(directShot,'줄을 놓고 이동했어요.',w);
+    rope=null;w.knockTime=.45;playSFX('ropeRelease');toast('로프 해제');return;
+  }
   const trace=traceRope(w,aim,facing),hit=trace.end.event==='anchor'?trace.end:null;
-  if(!hit){toast('로프가 닿지 않습니다');return}rope={ax:hit.x,ay:hit.y,len:Math.max(35,dist(hit.x,hit.y,w.x,w.y))};playSFX('rope')
+  if(!hit){toast('로프가 닿지 않습니다');return}
+  startDirectTool(w,'rope','땅에 자석와이어를 걸었어요.',hit);
+  rope={ax:hit.x,ay:hit.y,len:Math.max(35,dist(hit.x,hit.y,w.x,w.y))};playSFX('rope');
 }
 function teleportDestination(w,x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<w.r+1||x>WW-w.r-1||y<0||y>WH)return null;
@@ -261,25 +300,58 @@ function girderPlacement(x,y){
   if(teams.some(t=>t.worms.some(w=>w.alive&&Math.hypot(w.x-clamp(w.x,left,right),w.y-clamp(w.y,top,bottom))<=w.r+2)))return reject('캐릭터와 겹쳐 설치할 수 없습니다.');
   return{girder:g,valid:true,reason:'설치 가능'};
 }
+function stageAirstrike(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>=WW||y<0||y>=WH){
+    targetPoint=null;
+    document.getElementById('targetPrompt').textContent='전장 안에서 포탄을 떨어뜨릴 곳을 다시 골라요.';
+    return;
+  }
+  const dir=wind>=0?1:-1;
+  const shells=Array.from({length:AIRSTRIKE_SHELLS},(_,i)=>({
+    type:'air',x:x-dir*170+i*38*dir,y:-rand(20,100),vx:dir*1.8,vy:8.4,r:5,life:7
+  }));
+  targetPoint={x,y,shells};
+}
+function getAirstrikeForecast(){
+  if(targetMode!=='airstrike'||!targetPoint)return null;
+  const key=['airstrike',wind,waterY,terrainReadbacks,...teams.flatMap(t=>t.worms).flatMap(w=>[w.x,w.y,w.alive])].join('|');
+  if(shotPreviewCache?.key===key&&shotPreviewCache.target===targetPoint)return shotPreviewCache.value;
+  const landings=targetPoint.shells.map(shell=>{
+    const p={...shell};let event;
+    do{event=advanceBallistic(p,FIXED_DT)}while(!event);
+    return {x:p.x,y:p.y,event};
+  });
+  const {radius,damage}=weaponBalance.air;
+  const blasts=landings.filter(p=>p.event!=='bounds'&&p.event!=='water');
+  const ally=blasts.some(p=>living(activeTeam).some(w=>Math.round(damage*blastFalloff(dist(w.x,w.y,p.x,p.y),radius))>0));
+  const value={landings,blasts,ally,radius};
+  shotPreviewCache={key,target:targetPoint,value};
+  return value;
+}
+function confirmAirstrike(){
+  if(targetMode!=='airstrike'||!targetPoint||!canAimCurrent()||!hasAmmo('airstrike'))return;
+  const {x,y,shells}=targetPoint;
+  const report=startDirectAttack(current(),{type:'airstrike',weapon:'airstrike',target:{x,y},landings:[]});
+  playSFX('airstrike');spend('airstrike');pendingEmissions=shells.length;commitAttack();
+  shells.forEach((shell,i)=>scheduleCombat(()=>{
+    pendingEmissions--;
+    projectiles.push({...shell,directReport:report});
+  },i*100));
+  updateHUD();
+}
 function useTarget(x,y){
   const w=current();if(!w||!w.alive||!targetMode||paused||gameOver||turnLocked||retreatUntil>gameNow)return;
   if(targetMode==='teleport'){
-    const destination=teleportDestination(w,x,y);if(!destination){toast('이동할 수 없는 위치');return}playSFX('teleport');spend('teleport');burst(w.x,w.y,'#a78bff',15);w.x=destination.x;w.y=destination.y;w.vx=w.vy=0;w.onGround=true;burst(w.x,w.y,'#a78bff',15);finishTarget();startRetreat(1.2)
+    const destination=teleportDestination(w,x,y);if(!destination){toast('이동할 수 없는 위치');return}
+    startDirectTool(w,'teleport','고른 곳 가까이 이동했어요.',destination);
+    playSFX('teleport');spend('teleport');burst(w.x,w.y,'#a78bff',15);w.x=destination.x;w.y=destination.y;w.vx=w.vy=0;w.onGround=true;burst(w.x,w.y,'#a78bff',15);finishTarget();startRetreat(1.2)
   }else if(targetMode==='airstrike'){
-    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>=WW||y<0||y>=WH){
-      document.getElementById('targetPrompt').textContent='전장 안에서 포탄을 떨어뜨릴 곳을 다시 골라요.';
-      return;
-    }
-    const report=startDirectAttack(w,{type:'airstrike',target:{x,y},landings:[]}),dir=wind>=0?1:-1;
-    playSFX('airstrike');spend('airstrike');pendingEmissions=AIRSTRIKE_SHELLS;commitAttack();
-    for(let i=0;i<AIRSTRIKE_SHELLS;i++)scheduleCombat(()=>{
-      pendingEmissions--;
-      projectiles.push({type:'air',x:x-dir*170+i*38*dir,y:-rand(20,100),vx:dir*1.8,vy:8.4,r:5,life:7,directReport:report});
-    },i*100);
+    stageAirstrike(x,y);
   }else if(targetMode==='homing'){
     spend('homing');targetPoint={x,y};spawnBallistic('homing',w,.72,aim,facing,targetPoint);finishTarget()
   }else if(targetMode==='girder'){
     targetPoint={x,y};const placement=girderPlacement(x,y);if(!placement.valid){toast(placement.reason);return}if(!hasAmmo('girder')){toast('탄약이 없습니다');return}
+    startDirectTool(w,'girder','연결발판을 놓았어요.',placement.girder);
     spend('girder');girders.push(placement.girder);playSFX('girder');finishTarget();startRetreat(1.5)
   }updateHUD()
 }
@@ -295,9 +367,9 @@ function projectileStep(p,dt){
     const tick=Math.ceil(p.life);if(p.fuseTick!==tick){p.fuseTick=tick;playSFX('fuse')}
     if(p.type==='sacred'&&p.life<=.85&&!p.holyPlayed){p.holyPlayed=true;playSFX('holy')}
   }
-  if(p.type==='dynamite'){p.life-=dt;if(p.life<=1e-9){explode(p.x,p.y,78,75,'dynamite');return true}return false}
+  if(p.type==='dynamite'){p.life-=dt;if(p.life<=1e-9){finishDirectTool(p.directReport,'시간큐브가 터졌어요.',p);explode(p.x,p.y,78,75,'dynamite');return true}return false}
   if(p.type==='drill'){
-    p.life-=dt;p.y+=p.vy*dt*60;carve(p.x,p.y,8);if(p.life<=1e-9||p.y>waterY){explode(p.x,p.y,58,52,'drill');return true}return false
+    p.life-=dt;p.y+=p.vy*dt*60;carve(p.x,p.y,8);if(p.life<=1e-9||p.y>waterY){finishDirectTool(p.directReport,'회전말뚝이 땅을 파고 내려갔어요.',p);explode(p.x,p.y,58,52,'drill');return true}return false
   }
   const bounces=p.bounce,event=advanceBallistic(p,dt);if(p.bounce<bounces)playSFX('bounce');if(!event)return false;
   if(p.pairReport)p.pairReport.landing={x:p.x,y:p.y,event};
@@ -325,5 +397,5 @@ function walkerStep(o,dt){
   if(o.vy>=0&&solid(nx,ny+8)){let yy=ny;for(let k=0;k<14&&solid(nx,yy+8);k++)yy--;ny=yy;o.vy=0}
   o.x=nx;o.y=ny;
   for(const w of teams[1-o.team].worms)if(w.alive&&dist(o.x,o.y,w.x,w.y)<30){o.life=0;break}
-  if(o.life<=0||o.y>waterY){explode(o.x,o.y,70,65,'sheep');return true}return false
+  if(o.life<=0||o.y>waterY){finishDirectTool(o.directReport,'태엽수레가 달려간 곳에서 터졌어요.',o);explode(o.x,o.y,70,65,'sheep');return true}return false
 }

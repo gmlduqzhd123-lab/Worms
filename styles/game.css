@@ -236,6 +236,9 @@ select,#angleControls select{padding-right:24px;background-image:linear-gradient
 }
 #directExitMark[data-side="left"]{left:max(8px,var(--safe-left))}
 #directExitMark[data-side="right"]{right:max(8px,var(--safe-right))}
+#directExitMark:is([data-side="up"],[data-side="down"]){left:50%;transform:translate(-50%,-50%)}
+#directExitMark[data-side="up"]{top:34%}
+#directExitMark[data-side="down"]{top:62%}
 #mobile [data-act="fire"]{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:2px;padding:2px;border-radius:10px;line-height:1.05;
@@ -538,9 +541,19 @@ html[data-mobile="false"] #ui.directBattle #helpAccess{top:215px}
 #lastDirectShotDialog{padding:15px 20px}
 #lastDirectShotDialog h2{margin:0;font-size:22px}
 #lastDirectShotDialog p{margin:7px 0;line-height:1.4}
+#lastDirectShotContext{color:#ffedb0;font-size:13px;font-weight:750}
+#lastDirectShotResult{white-space:pre-line}
 #lastDirectShotDialog .dialogActions{margin-top:8px;flex-wrap:wrap}
 #lastDirectShotMap{height:clamp(62px,24dvh,112px)}
 #lastDirectShotAdvice{color:#ffe49b;font-size:13px;font-weight:750}
+@media(max-height:360px){
+  #lastDirectShotDialog{padding:9px 14px}
+  #lastDirectShotDialog h2{font-size:19px}
+  #lastDirectShotDialog p{margin:4px 0;font-size:13px;line-height:1.35}
+  #lastDirectShotMap{height:clamp(48px,20dvh,68px)}
+  #lastDirectShotDialog .dialogActions{margin-top:5px}
+  #lastDirectShotDialog .dialogActions .btn{min-height:42px;padding:6px 10px}
+}
 .shortBattleLegend{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px 10px;margin-top:3px;
   color:#e7f2f5;font-size:11px;font-weight:750}
 .shortBattleLegend span::before{content:'';display:inline-block;width:8px;height:8px;margin-right:5px}
@@ -583,7 +596,9 @@ html[data-mobile="false"] #ui.directBattle #helpAccess{top:215px}
 #battleHint{position:absolute;top:165px;left:50%;transform:translateX(-50%);z-index:3;margin:0;
   padding:6px 10px;border:1px solid #7392a3;border-radius:7px;background:#0b2438f5;font-size:12px;word-break:keep-all;overflow-wrap:anywhere}
 #targetTip{z-index:4;align-items:center;justify-content:center;gap:8px;pointer-events:auto;line-height:1.35}
-#targetCancel{flex:none;min-height:36px;padding-inline:7px;white-space:nowrap}
+#targetTip .toolBtn{flex:none;min-height:36px;padding-inline:7px;white-space:nowrap}
+#targetConfirm{background:#ffe49b;color:#153044}
+#targetTip[data-risk="true"] #targetPrompt{color:#ffbdae}
 
 #weaponDock{align-items:center}
 #weaponDock .weapon:not(.quickWeapon):not(.active){display:none}
@@ -697,6 +712,18 @@ html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{dis
   #practiceResult.soloComparison #trajectoryFigure{max-height:82px}
 }
 @media(max-width:640px) and (max-height:370px){
+  html[data-mobile="true"][data-portrait="false"] #targetTip{
+    left:calc(max(8px,var(--safe-left)) + 130px);right:max(8px,var(--safe-right));
+    width:auto;max-width:none;transform:none;justify-content:flex-end;gap:5px;text-align:left;
+  }
+  html[data-mobile="true"][data-portrait="false"] #targetPrompt{flex:1;word-break:keep-all;overflow-wrap:anywhere}
+  html[data-mobile="true"][data-portrait="false"] #targetTip .toolBtn{min-width:0;font-size:11px;padding-inline:5px}
+  html[data-mobile="true"][data-portrait="false"] #targetTip[data-mode="airstrike"]{
+    top:auto;bottom:calc(6px + var(--safe-bottom));left:max(8px,var(--safe-left));
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui:has(#targetTip[data-mode="airstrike"]) #weaponDock{
+    visibility:hidden;pointer-events:none;
+  }
   html[data-mobile="true"][data-portrait="false"] #ui.firstPlay:not(.practicing) #weaponDock{
     left:max(8px,var(--safe-left));width:max-content;transform:none;
   }
@@ -711,9 +738,13 @@ html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{dis
   html[data-mobile="true"][data-portrait="false"] #fieldViews{
     top:calc(94px + var(--safe-top));gap:3px}
   html[data-mobile="true"][data-portrait="false"] #battleHint{top:calc(140px + var(--safe-top))}
+  html[data-mobile="true"][data-portrait="false"] #targetTip:not([data-mode="airstrike"]){top:calc(136px + var(--safe-top))}
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #battleHint{
     max-width:min(140px,42%);max-height:max(32px,calc(var(--app-height) - var(--safe-top) - var(--safe-bottom) - 258px));
     overflow:auto;pointer-events:auto;touch-action:pan-y;padding:4px 6px;line-height:1.25;
+  }
+  html[data-mobile="true"][data-portrait="false"] #ui.directBattle:is(.usingFlight,.usingRope) #battleHint{
+    left:calc(max(8px,var(--safe-left)) + 104px);
   }
   html[data-mobile="true"][data-portrait="false"] #ui.directBattle #sessionSaveNote{
     width:1px;height:1px;overflow:hidden;padding:0;clip-path:inset(50%);
@@ -736,7 +767,7 @@ html[data-mobile="true"][data-portrait="false"] #ui.firstMove #angleControls{dis
     top:calc(138px + var(--safe-top))}
 }
 @media(pointer:coarse){
-  #practiceActions .btn,#practiceResultFooter .btn,#targetCancel{min-height:42px}
+  #practiceActions .btn,#practiceResultFooter .btn,#targetTip .toolBtn{min-height:42px}
 }
 @media(max-height:370px){
   html[data-mobile="true"][data-portrait="false"] #ui.practicing:not(.comparing) #practicePanel:has(#timeoutPracticeReturn:not([hidden])){

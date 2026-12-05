@@ -29,6 +29,7 @@ let activeTeam=0,activeIdx=[0,0],turnSec=45,turnLeft=45,turnStart=0,turnLocked=f
 let selected='bazooka',aim=-DEFAULT_AIM_ELEVATION,facing=1,wind=0,retreatUntil=0,chargeAt=0,charging=false,lastJumpTap=0;
 let playerWeapon='bazooka',directTurnGuide=null,directAimDetailed=false,directShot=null,lastDirectShot=null,directTurnNotice=null;
 let directDirectionNotice=null,lastDirectTimeoutTurn=0;
+let directCpuTurnHealth=null;
 let targetMode=null,targetPoint=null,shotgunRemain=0,rope=null,jetpack=false,jetFuel=0;
 let projectiles=[],particles=[],explosions=[],damageLabels=[],mines=[],crates=[],girders=[],clouds=[],walkers=[];
 let worldTime=0,last=performance.now(),cameraShake=0,crateRate=.58,initialMineCount=10;

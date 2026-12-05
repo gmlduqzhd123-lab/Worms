@@ -146,6 +146,28 @@ async function verifyCompactBattleControls(page,touch){
     await page.locator('#followBtn').tap();
     await page.waitForFunction(()=>!previewFit&&canFireCurrent());
     pass('500 × 320 touch restores the bot camera from the upper return button');
+    for(const weapon of ['airstrike','jetpack']){
+      await page.locator('#weaponPickerBtn').tap();
+      await page.locator('[data-weapon-option="'+weapon+'"]').tap();
+      await page.waitForFunction(id=>selected===id&&canFireCurrent(),weapon);
+      await page.locator('[data-act="fire"]').tap();
+      if(weapon==='airstrike'){
+        await page.waitForFunction(()=>targetMode==='airstrike');
+        const tip=await page.locator('#targetTip').boundingBox(),follow=await page.locator('#followBtn').boundingBox();
+        const fire=await page.locator('[data-act="fire"]').boundingBox();
+        assert.ok(tip&&follow&&fire&&follow.y+follow.height<=fire.y&&fire.y+fire.height<=tip.y);
+        await page.locator('#targetCancel').tap();
+        await page.waitForFunction(()=>!targetMode&&teams[0].ammo.airstrike===1);
+      }else{
+        await page.waitForFunction(()=>jetpack);
+        const hint=await page.locator('#battleHint').boundingBox(),descend=await page.locator('[data-act="descend"]').boundingBox();
+        assert.ok(hint&&descend&&descend.x+descend.width<=hint.x);
+        assert.match(await page.locator('#fireCoach').innerText(),/연료 [1-5]초/);
+        await page.locator('[data-act="fire"]').tap();
+        await page.waitForFunction(()=>!jetpack);
+      }
+    }
+    pass('500 × 320 touch keeps targeting, camera and flight controls separate and active');
   }else{
     await page.click('#historyBtn');
     await page.locator('#historyDialog[open]').waitFor();
